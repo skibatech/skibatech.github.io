@@ -17,6 +17,8 @@ h1{font-size:clamp(20px,4.2vw,30px);line-height:1.1;margin:0 0 4px;font-weight:6
 header p{margin:0;font-size:14px;color:#444;max-width:70ch}
 .keys{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13.5px}
 .keys i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
+.keys label{cursor:pointer;display:inline-flex;align-items:center;padding:2px 0}
+.keys input{margin:0 6px 0 0;width:16px;height:16px;accent-color:#14171f}
 .keys .dash{width:22px;height:0;border:0;border-top:3px dashed var(--nv);border-radius:0;box-shadow:none;vertical-align:3px}
 #map{flex:1;background:#f6f5f1}
 .leaflet-container{font:inherit;background:#f4f3ef}
@@ -37,13 +39,13 @@ footer{padding:6px 16px 8px;font-size:12.5px;color:#666;border-top:1px solid #e3
 <body>
 <header>
   <h1>Where the Skibas, Palermos and Sawkas lived</h1>
-  <p>Northeast Detroit, 1925 to 1950. Tap any pin to read who lived there, when, and the record it comes from.</p>
+  <p>Northeast Detroit, 1925 to 1950. Tap any pin to read who lived there, when, and the record it comes from. Untick a family below to hide its pins.</p>
   <div class="keys">
-    <span><i style="background:var(--sk)"></i>Skiba</span>
-    <span><i style="background:var(--pa)"></i>Palermo</span>
-    <span><i style="background:var(--sa)"></i>Sawka and Schell (Grandma Nellie's sister's family)</span>
-    <span><i style="background:var(--pl)"></i>Work and funeral home</span>
-    <span><i class="dash"></i>Nevada Street, the cousin's street</span>
+    <label><input type="checkbox" data-f="sk" checked><i style="background:var(--sk)"></i>Skiba</label>
+    <label><input type="checkbox" data-f="pa" checked><i style="background:var(--pa)"></i>Palermo</label>
+    <label><input type="checkbox" data-f="sa" checked><i style="background:var(--sa)"></i>Sawka and Schell (Grandma Nellie's sister's family)</label>
+    <label><input type="checkbox" data-f="pl" checked><i style="background:var(--pl)"></i>Work and funeral home</label>
+    <label><input type="checkbox" data-f="nv" checked><i class="dash"></i>Nevada Street, the cousin's street</label>
   </div>
 </header>
 <div id="map"></div>
@@ -97,7 +99,8 @@ D.roads.forEach(([c,p])=>{
   L.polyline(p,{color:'#c9c6bd',weight:W[c][0]+2,interactive:false,lineCap:'round'}).addTo(casing);
   L.polyline(p,{color:W[c][1],weight:W[c][0],interactive:false,lineCap:'round'}).addTo(fill);
 });
-D.nev.forEach(p=>L.polyline(p,{color:'#9a5b00',weight:4,dashArray:'9 6',opacity:.9}).addTo(map)
+const groups={sk:L.layerGroup().addTo(map),pa:L.layerGroup().addTo(map),sa:L.layerGroup().addTo(map),pl:L.layerGroup().addTo(map),nv:L.layerGroup().addTo(map)};
+D.nev.forEach(p=>L.polyline(p,{color:'#9a5b00',weight:4,dashArray:'9 6',opacity:.9}).addTo(groups.nv)
   .bindPopup('<b class="t">Nevada Street</b>In family memory, Louis\'s cousin lived on Nevada Street and introduced him to Mary: "Mary, I want you to meet my cousin Louis Skiba." No record found yet puts a cousin on Nevada. The Sawka house on Jerome is about a third of a mile south.'));
 const stl=L.layerGroup();
 D.labels.forEach(([n,m,a,c])=>{
@@ -108,13 +111,14 @@ D.labels.forEach(([n,m,a,c])=>{
 const showLbl=()=>{map.getZoom()>=15.5?stl.addTo(map):stl.remove()};
 map.on('zoomend',showLbl);
 pins.forEach(p=>{
-  const m=L.circleMarker([p.lat,p.lon],{radius:10,color:'#fff',weight:2.5,fillColor:col[p.f],fillOpacity:1}).addTo(map);
+  const m=L.circleMarker([p.lat,p.lon],{radius:10,color:'#fff',weight:2.5,fillColor:col[p.f],fillOpacity:1}).addTo(groups[p.f]);
   m.bindPopup('<b class="t">'+p.t+'</b>'+p.d+'<span class="src">Source: '+p.s+'</span>');
   const dir=/17181|Enterprise/.test(p.l)?'left':/17188/.test(p.l)?'top':/2819/.test(p.l)?'bottom':'right';
   const off={left:[-10,0],right:[10,0],top:[0,-10],bottom:[0,10]}[dir];
   m.bindTooltip(p.l,{permanent:true,direction:dir,offset:off,className:'pinlbl'});
 });
 showLbl();
+document.querySelectorAll('.keys input').forEach(cb=>cb.addEventListener('change',()=>{const g=groups[cb.dataset.f];if(cb.checked){g.addTo(map)}else{map.closePopup();g.remove()}}));
 }
 </script>
 </body>
