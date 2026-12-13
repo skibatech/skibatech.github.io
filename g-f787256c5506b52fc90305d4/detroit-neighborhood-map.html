@@ -93,7 +93,6 @@ map.fitBounds([[42.4135,-83.0835],[42.4262,-83.0640]]);
 map.attributionControl.addAttribution('Streets &copy; OpenStreetMap contributors');
 const W=[[9,'#f2d58a'],[7,'#f7e2a8'],[5,'#fff'],[3.5,'#fff']];
 const casing=L.layerGroup().addTo(map),fill=L.layerGroup().addTo(map);
-D.rails.forEach(p=>L.polyline(p,{color:'#9a9a9a',weight:2,dashArray:'6 4',interactive:false}).addTo(casing));
 D.roads.forEach(([c,p])=>{
   L.polyline(p,{color:'#c9c6bd',weight:W[c][0]+2,interactive:false,lineCap:'round'}).addTo(casing);
   L.polyline(p,{color:W[c][1],weight:W[c][0],interactive:false,lineCap:'round'}).addTo(fill);
