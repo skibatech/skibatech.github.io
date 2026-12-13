@@ -1,3 +1,6 @@
 # Local development
 .DS_Store
 Thumbs.db
+
+# Local preview screenshots
+_preview/

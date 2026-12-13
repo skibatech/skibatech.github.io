@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+	<head>
+	<meta name="robots" content="noindex, nofollow">
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1">
+		<title>Genealogy surnames • SkibaTech</title>
+		<link rel="stylesheet" href="/assets/site.css">
+		<style>
+			.gn-controls{display:flex; flex-wrap:wrap; gap:16px; margin:16px 0}
+			.gn-controls label{display:block; font-size:14px; margin-bottom:4px}
+			.gn-controls input,.gn-controls select{background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:16px; min-width:220px}
+			.gn-layout{display:grid; gap:24px; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+			.gn-list{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:8px}
+			.gn-list button{background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:15px; cursor:pointer}
+			.gn-list button:hover{border-color:var(--brand)}
+			.gn-list button[aria-pressed="true"]{background:var(--brand); color:#000; border-color:var(--brand)}
+			.gn-detail dt{color:var(--muted); font-size:13px; margin-top:12px}
+			.gn-detail dd{margin:2px 0 0}
+			@media(max-width:768px){.gn-layout{grid-template-columns:1fr}}
+		</style>
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to main content</a>
+		<nav class="nav" aria-label="Main">
+			<div class="container nav-inner">
+				<a class="brand" href="/"><img src="/assets/images/skibatech-narrow-logo.png" alt="SkibaTech"></a>
+				<div><a href="/portfolio.html">Portfolio</a><a href="/skills.html">Skills</a><a href="/blog.html">Blog</a><a href="/contact.html">Contact</a></div>
+			</div>
+		</nav>
+
+	<main id="main">
+	<section class="container" style="padding-top:40px; padding-bottom:40px">
+		<p style="font-size:14px; margin:0 0 8px"><a href="/g-f787256c5506b52fc90305d4/">&larr; Genealogy</a></p>
+		<h1 class="page-title">Surnames</h1>
+		<p style="font-size:14px; color:var(--muted)">Deceased people only. Most dates come from family trees and have not yet been checked against records. Each surname shows its own source.</p>
+
+		<div class="gn-controls">
+			<div>
+				<label for="gn-q">Search surnames</label>
+				<input id="gn-q" type="search" autocomplete="off">
+			</div>
+			<div>
+				<label for="gn-branch">Branch</label>
+				<select id="gn-branch"><option value="">All branches</option></select>
+			</div>
+		</div>
+		<p id="gn-status" role="status" aria-live="polite" style="font-size:14px; color:var(--muted)">Loading surnames.</p>
+
+		<div class="gn-layout">
+			<ul id="gn-list" class="gn-list" aria-label="Surnames"></ul>
+			<section id="gn-detail" class="card gn-detail" aria-live="polite" tabindex="-1">
+				<h2 id="gn-detail-title" style="margin:0 0 8px; font-size:20px">Select a surname</h2>
+				<dl id="gn-detail-body" style="margin:0"></dl>
+			</section>
+		</div>
+	</section>
+	</main>
+
+	<footer>
+		<div class='container'>© SkibaTech <span class="footer-links"><a href="/privacy.html">Privacy</a> <a href="/accessibility.html">Accessibility</a></span></div>
+	</footer>
+
+	<script>
+	(function () {
+		var q = document.getElementById('gn-q'), sel = document.getElementById('gn-branch');
+		var list = document.getElementById('gn-list'), status = document.getElementById('gn-status');
+		var title = document.getElementById('gn-detail-title'), body = document.getElementById('gn-detail-body');
+		var data = [], current = null;
+
+		function row(dl, label, value) {
+			var dt = document.createElement('dt'); dt.textContent = label;
+			var dd = document.createElement('dd');
+			if (value instanceof Node) dd.appendChild(value); else dd.textContent = value;
+			dl.appendChild(dt); dl.appendChild(dd);
+		}
+		function years(p) {
+			var b = p.born == null ? '' : String(p.born), d = p.died == null ? '' : String(p.died);
+			if (!b && !d) return '';
+			if (b && d) return ' (' + b + ' to ' + d + ')';
+			return b ? ' (born ' + b + ')' : ' (died ' + d + ')';
+		}
+		function show(s) {
+			current = s.surname;
+			title.textContent = s.surname;
+			body.textContent = '';
+			row(body, 'Branch', s.branch);
+			if (s.origin) row(body, 'Origin', s.origin);
+			var ul = document.createElement('ul'); ul.style.margin = '0'; ul.style.paddingLeft = '20px';
+			s.people.forEach(function (p) {
+				var li = document.createElement('li'); li.textContent = p.name + years(p); ul.appendChild(li);
+			});
+			if (s.people.length) row(body, 'People', ul);
+			row(body, 'Source', s.source);
+			render();
+		}
+		function render() {
+			var t = q.value.trim().toLowerCase(), b = sel.value, n = 0;
+			list.textContent = '';
+			data.forEach(function (s) {
+				if (b && s.branch !== b) return;
+				if (t && s.surname.toLowerCase().indexOf(t) === -1) return;
+				n++;
+				var li = document.createElement('li'), btn = document.createElement('button');
+				btn.type = 'button'; btn.textContent = s.surname;
+				btn.setAttribute('aria-pressed', s.surname === current ? 'true' : 'false');
+				btn.addEventListener('click', function () { show(s); });
+				li.appendChild(btn); list.appendChild(li);
+			});
+			status.textContent = n + (n === 1 ? ' surname shown' : ' surnames shown') + ' of ' + data.length + '.';
+		}
+		fetch('/g-f787256c5506b52fc90305d4/surnames.json').then(function (r) { return r.json(); }).then(function (j) {
+			data = j.surnames.slice().sort(function (a, b) { return a.surname.localeCompare(b.surname); });
+			var seen = {};
+			data.forEach(function (s) {
+				if (seen[s.branch]) return; seen[s.branch] = 1;
+				var o = document.createElement('option'); o.value = s.branch; o.textContent = s.branch; sel.appendChild(o);
+			});
+			var params = new URLSearchParams(location.search);
+			if (params.get('branch') && seen[params.get('branch')]) sel.value = params.get('branch');
+			if (params.get('q')) q.value = params.get('q');
+			render();
+		}).catch(function () { status.textContent = 'The surname list could not be loaded.'; });
+		q.addEventListener('input', render);
+		sel.addEventListener('change', render);
+	})();
+	</script>
+	</body>
+</html>
