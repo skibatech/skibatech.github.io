@@ -67,7 +67,7 @@
   function fit() {
     var size, last;
     titleRow.style.fontSize = "";
-    for (size = 27; size > 18 && titleRow.children[1].offsetWidth + 88 > TITLE_WIDTH; size -= 0.5) {
+    for (size = 25; size > 18 && titleRow.children[1].offsetWidth + 88 > TITLE_WIDTH; size -= 0.5) {
       titleRow.style.fontSize = (size - 0.5) + "px";
     }
     verseBox.style.fontSize = bodyEl.style.fontSize = "";
