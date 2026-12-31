@@ -104,7 +104,8 @@
     titleEl.textContent = c.title;
     var alt = altFor(c);
     document.getElementById("verse").textContent = alt ? alt.verse : c.verse.text;
-    document.getElementById("ref").textContent = c.verse.ref + (alt ? " \u00b7 " + versionLabel(version) : "");
+    /* The version shown is always named after the reference, the default too (Mark, December 31, 2026). */
+    document.getElementById("ref").textContent = c.verse.ref + " \u00b7 " + versionLabel(alt ? version : VERSIONS[0][0]);
     bodyEl.textContent = "";
     (alt ? alt.body : c.body).forEach(function (text) {
       var p = document.createElement("p");
@@ -219,8 +220,8 @@
 
   /* Bible version (Mark, December 31, 2026: "a default version but several selectable other versions"). Click or tap
      the verse to show the versions. The World English Bible is the default and lives in cards.json; each other version
-     is fetched from cards-<key>.json the first time it is chosen, so the default page loads nothing more. Another
-     version's name is shown after the reference. The choice is kept in this browser only (localStorage), checked
+     is fetched from cards-<key>.json the first time it is chosen, so the default page loads nothing more. The name of
+     the version shown is after the reference. The choice is kept in this browser only (localStorage), checked
      against this list. A card the version's file lacks, or a file that fails to load, shows the default. */
   var VERSIONS = [["web", "WEB", "World English Bible"], ["bbe", "BBE", "Bible in Basic English"],
     ["kjv", "KJV", "King James Version"], ["asv", "ASV", "American Standard Version"], ["bsb", "BSB", "Berean Standard Bible"]];
