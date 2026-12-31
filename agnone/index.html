@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3aSZn0J4zhwd3LZyW/EVc4PJmz+E9E6KiKUYbKmSE7Y='; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Agnone, 1800s</title>
+<link rel="stylesheet" href="./css/agnone.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="nogl" hidden><p>This walk needs WebGL 2, which this browser or device does not offer. Try a current Chrome, Edge, Firefox or Safari, or turn on hardware acceleration in the browser settings.</p></div>
+<div id="loading"><div class="title">Agnone</div><div class="sub">a walk in the eighteen hundreds</div><div class="bar"><i></i></div><div class="pct">Loading</div></div>
+<div id="intro" hidden>
+	<div class="title">Agnone</div><div class="sub">the piazza at golden hour</div>
+	<div class="how pc">Mouse to look &middot; W A S D to walk &middot; Shift to hurry &middot; Esc to stop</div>
+	<div class="how phone">Left thumb to walk &middot; right thumb to look</div>
+	<div class="go">Begin</div>
+</div>
+<div id="hud"><span id="fps"></span><button id="mapbtn" hidden>Map notes</button><button id="quality">Quality</button></div>
+<div id="guessed" hidden>Layout guessed &middot; awaiting sources</div>
+<div id="mapcard" hidden>
+	<h2>About this map</h2>
+	<ul>
+		<li>Street plan and building outlines &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License.</li>
+		<li>The street plan is today's medieval street net, not a survey made in the 1800s.</li>
+		<li>Street names from before 1860 are not known. Any name given here is guessed or later.</li>
+		<li>The town facts behind this walk are unverified web reads, mostly about buildings as they stand today.</li>
+		<li>Ground heights from Terrain Tiles: elevation data hosted on AWS Open Data; contains SRTM (NASA/USGS, public domain) and other sources listed at github.com/tilezen/joerd/blob/master/docs/attribution.md. Smoothed. Steps and terraces are guessed.</li>
+		<li>Where the map has no outline, the houses are generated: outline guessed. Facades, colors and roofs are guessed.</li>
+		<li>Porta Maggiore: place from the sources, form guessed. San Marco and Sant'Emidio: placed from the map, fronts guessed.</li>
+		<li>Set about 1870: the grain-measuring stone stands in the square, before the fountain of the 1880s. The bell foundry is left out, because its present site is not where it stood in the 1800s.</li>
+	</ul>
+	<div class="close">M or tap to close</div>
+</div>
+<div id="stick"><div class="knob"></div></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

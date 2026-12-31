@@ -1,0 +1,15 @@
+{
+ "file": "agnone-heights.i16",
+ "format": "Int16 little-endian, row-major, north row first, decimeters above sea level",
+ "width": 512,
+ "height": 512,
+ "zoom": 13,
+ "tileX0": 4422,
+ "tileY0": 3046,
+ "pixel": "column = ((lon+180)/360*8192 - 4422)*256 ; row = ((1 - asinh(tan(lat))/pi)/2*8192 - 3046)*256 (lat in radians inside tan); sample with bilinear blending",
+ "metersPerPixel": 14.2,
+ "minMeters": 436.2,
+ "maxMeters": 1070.1,
+ "source": "Terrain Tiles (terrarium), s3.amazonaws.com/elevation-tiles-prod, tiles 13/4422-4423/3046-3047, downloaded December 31, 2026",
+ "credit": "Terrain Tiles: elevation data hosted on AWS Open Data; contains SRTM (NASA/USGS, public domain) and other sources listed at github.com/tilezen/joerd/blob/master/docs/attribution.md"
+}
