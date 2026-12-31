@@ -156,6 +156,60 @@
   window.addEventListener("pageshow", wake);
   document.addEventListener("visibilitychange", wake);
 
+  /* Banner color (Mark, December 31, 2026). Click or tap the banner to show six fixed colors; nothing on the page
+     hints at it. The choice is kept in this browser only (localStorage); if storage is blocked, the banner stays blue. */
+  var TINTS = [["Blue", "#52608f"], ["Teal", "#2c6672"], ["Green", "#3d6b4f"], ["Plum", "#6a4a7c"], ["Burgundy", "#7d3345"], ["Slate", "#4a5560"]];
+  var TINT_KEY = "bible365.banner";
+  var banner = card.querySelector(".h");
+  var tintRow = null;
+  function savedTint() {
+    var v = null;
+    try { v = window.localStorage.getItem(TINT_KEY); } catch (e) { v = null; }
+    for (var i = 0; i < TINTS.length; i += 1) { if (TINTS[i][1] === v) { return v; } }
+    return TINTS[0][1];
+  }
+  function setTint(color, keep) {
+    banner.style.backgroundColor = color;
+    if (keep) {
+      try {
+        if (color === TINTS[0][1]) { window.localStorage.removeItem(TINT_KEY); } else { window.localStorage.setItem(TINT_KEY, color); }
+      } catch (e) { /* storage blocked: the color lasts until the page is closed */ }
+    }
+  }
+  function closeTints() { if (tintRow) { tintRow.classList.remove("open"); } }
+  function openTints() {
+    if (!tintRow) {
+      tintRow = document.createElement("div");
+      tintRow.id = "tint";
+      TINTS.forEach(function (t) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-label", t[0]);
+        b.style.backgroundColor = t[1];
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setTint(t[1], true);
+          closeTints();
+        });
+        tintRow.appendChild(b);
+      });
+      tintRow.addEventListener("click", function (e) { e.stopPropagation(); });
+      card.appendChild(tintRow);
+    }
+    var now = savedTint();
+    Array.prototype.forEach.call(tintRow.children, function (b, i) { b.classList.toggle("on", TINTS[i][1] === now); });
+    tintRow.style.top = (banner.offsetTop + banner.offsetHeight + 10) + "px";
+    tintRow.classList.add("open");
+  }
+  setTint(savedTint(), false);
+  banner.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (tintRow && tintRow.classList.contains("open")) { closeTints(); } else { openTints(); }
+  });
+  /* On the stage, not the document: iOS Safari sends no click to document for a tap on plain text. */
+  stage.addEventListener("click", closeTints);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeTints(); } });
+
   fetch("cards.json", { cache: "no-cache", credentials: "same-origin" })
     .then(function (r) {
       if (!r.ok) { throw new Error("HTTP " + r.status); }

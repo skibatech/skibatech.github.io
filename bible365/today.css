@@ -41,3 +41,11 @@ body { -webkit-user-select: none; user-select: none; }
 .s { flex: none; height: 8px; margin: 0 14px; background: radial-gradient(50% 100% at 50% 0, rgba(0,0,0,.28), transparent); }
 .b { padding: 15px 27px 0 29px; font-size: 13.8px; line-height: 16.8px; }
 .b p { margin-bottom: 10px; }
+/* Banner color (Mark, December 31, 2026): hidden until the banner is clicked. Nothing shows when the row is closed. */
+#tint { display: none; position: absolute; left: 50%; transform: translateX(-50%); gap: 12px; padding: 10px 14px;
+  background: #fff; border-radius: 26px; box-shadow: 0 3px 14px rgba(0,0,0,.28); z-index: 2; }
+#tint.open { display: flex; }
+#tint button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; padding: 0; margin: 0;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.25); -webkit-appearance: none; appearance: none; font: inherit; }
+#tint button.on { box-shadow: 0 0 0 2.5px #1c1c1e; }
+.h { -webkit-tap-highlight-color: transparent; }
