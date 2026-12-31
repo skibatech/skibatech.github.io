@@ -97,12 +97,16 @@
   function draw(i) {
     var c = cards[i];
     index = i;
+    /* A new card closes any open picker row (Worf PAGE-L2). */
+    closeTints();
+    closeVersions();
     document.getElementById("date").textContent = c.date;
     titleEl.textContent = c.title;
-    document.getElementById("verse").textContent = c.verse.text;
-    document.getElementById("ref").textContent = c.verse.ref;
+    var alt = altFor(c);
+    document.getElementById("verse").textContent = alt ? alt.verse : c.verse.text;
+    document.getElementById("ref").textContent = c.verse.ref + (alt ? " \u00b7 " + versionLabel(version) : "");
     bodyEl.textContent = "";
-    c.body.forEach(function (text) {
+    (alt ? alt.body : c.body).forEach(function (text) {
       var p = document.createElement("p");
       p.textContent = text;
       bodyEl.appendChild(p);
@@ -201,14 +205,103 @@
     tintRow.style.top = (banner.offsetTop + banner.offsetHeight + 10) + "px";
     tintRow.classList.add("open");
   }
-  setTint(savedTint(), false);
-  banner.addEventListener("click", function (e) {
-    e.stopPropagation();
-    if (tintRow && tintRow.classList.contains("open")) { closeTints(); } else { openTints(); }
-  });
+  /* If the page has no banner, there is no color choice (Worf PAGE-L1). */
+  if (banner) {
+    setTint(savedTint(), false);
+    banner.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (tintRow && tintRow.classList.contains("open")) { closeTints(); } else { openTints(); }
+    });
+  }
   /* On the stage, not the document: iOS Safari sends no click to document for a tap on plain text. */
   stage.addEventListener("click", closeTints);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeTints(); } });
+
+  /* Bible version (Mark, December 31, 2026: "a default version but several selectable other versions"). Click or tap
+     the verse to show the versions. The World English Bible is the default and lives in cards.json; each other version
+     is fetched from cards-<key>.json the first time it is chosen, so the default page loads nothing more. Another
+     version's name is shown after the reference. The choice is kept in this browser only (localStorage), checked
+     against this list. A card the version's file lacks, or a file that fails to load, shows the default. */
+  var VERSIONS = [["web", "WEB", "World English Bible"], ["bbe", "BBE", "Bible in Basic English"],
+    ["kjv", "KJV", "King James Version"], ["asv", "ASV", "American Standard Version"], ["bsb", "BSB", "Berean Standard Bible"]];
+  var VERSION_KEY = "bible365.version";
+  var verseTap = document.querySelector(".v");
+  var versionRow = null;
+  var texts = {};
+  function versionLabel(key) {
+    for (var i = 0; i < VERSIONS.length; i += 1) { if (VERSIONS[i][0] === key) { return VERSIONS[i][1]; } }
+    return "";
+  }
+  function savedVersion() {
+    var v = null;
+    try { v = window.localStorage.getItem(VERSION_KEY); } catch (e) { v = null; }
+    return versionLabel(v) ? v : VERSIONS[0][0];
+  }
+  var version = savedVersion();
+  function altFor(c) {
+    var t = version !== VERSIONS[0][0] && texts[version];
+    var a = t && Object.prototype.hasOwnProperty.call(t, c.date) ? t[c.date] : null;
+    return a && typeof a.verse === "string" && Array.isArray(a.body) ? a : null;
+  }
+  function loadVersion(key) {
+    if (key === VERSIONS[0][0] || texts[key]) { return; }
+    fetch("cards-" + key + ".json", { cache: "no-cache", credentials: "same-origin" })
+      .then(function (r) {
+        if (!r.ok) { throw new Error("HTTP " + r.status); }
+        return r.json();
+      })
+      .then(function (data) {
+        var byDate = {};
+        if (Array.isArray(data)) { data.forEach(function (a) { if (a && typeof a.date === "string") { byDate[a.date] = a; } }); }
+        texts[key] = byDate;
+        if (key === version && index >= 0) { draw(index); }
+      })
+      .catch(function () { /* the default text stays */ });
+  }
+  function setVersion(key) {
+    version = key;
+    try {
+      if (key === VERSIONS[0][0]) { window.localStorage.removeItem(VERSION_KEY); } else { window.localStorage.setItem(VERSION_KEY, key); }
+    } catch (e) { /* storage blocked: the version lasts until the page is closed */ }
+    if (index >= 0) { draw(index); }
+    loadVersion(key);
+  }
+  function closeVersions() { if (versionRow) { versionRow.classList.remove("open"); } }
+  function openVersions() {
+    if (!versionRow) {
+      versionRow = document.createElement("div");
+      versionRow.id = "ver";
+      VERSIONS.forEach(function (v) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = v[1];
+        b.setAttribute("aria-label", v[2]);
+        b.title = v[2];
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setVersion(v[0]);
+          closeVersions();
+        });
+        versionRow.appendChild(b);
+      });
+      versionRow.addEventListener("click", function (e) { e.stopPropagation(); });
+      card.appendChild(versionRow);
+    }
+    Array.prototype.forEach.call(versionRow.children, function (b, i) { b.classList.toggle("on", VERSIONS[i][0] === version); });
+    versionRow.style.top = (verseTap.offsetTop + verseTap.offsetHeight + 4) + "px";
+    versionRow.classList.add("open");
+  }
+  if (verseTap) {
+    verseTap.addEventListener("click", function (e) {
+      e.stopPropagation();
+      closeTints();
+      if (versionRow && versionRow.classList.contains("open")) { closeVersions(); } else { openVersions(); }
+    });
+  }
+  if (banner) { banner.addEventListener("click", closeVersions); }
+  stage.addEventListener("click", closeVersions);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeVersions(); } });
+  loadVersion(version);
 
   fetch("cards.json", { cache: "no-cache", credentials: "same-origin" })
     .then(function (r) {
