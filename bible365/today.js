@@ -224,7 +224,8 @@
      the version shown is after the reference. The choice is kept in this browser only (localStorage), checked
      against this list. A card the version's file lacks, or a file that fails to load, shows the default. */
   var VERSIONS = [["web", "WEB", "World English Bible"], ["bbe", "BBE", "Bible in Basic English"],
-    ["kjv", "KJV", "King James Version"], ["asv", "ASV", "American Standard Version"], ["bsb", "BSB", "Berean Standard Bible"]];
+    ["kjv", "KJV", "King James Version"], ["bsb", "BSB", "Berean Standard Bible"]];
+  /* ASV taken off the row (Mark, December 31, 2026, 1:52 PM). A saved "asv" is not on this list, so it reads as WEB. */
   var VERSION_KEY = "bible365.version";
   var verseTap = document.querySelector(".v");
   var versionRow = null;
