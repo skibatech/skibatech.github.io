@@ -13,6 +13,28 @@ const REARM = 20; // once closed, it opens again only after leaving beyond this 
 const THUMBS = 240; // touch screens: the bottom this many pixels hold the two thumb rings
 const CLEAR = 0.8; // room the tour keeps from walls where the street allows, m
 const READ = 6; // the tour reads a stop from at least this far from its landmark, m
+// Framing a landmark on a phone: the camera's vertical field is 72 degrees, and the open part of the
+// screen, under the compass strip and above the tour bar, runs from about 27 degrees above the
+// screen's middle to 11 below. A landmark's height (m) sets how far back the tour stands so the whole
+// front fits that band, and the tilt that centers it there. Streets and squares have no height here.
+const TALL = { gate: 12, emidio: 17, marco: 21, foundry: 6, square: 2 }; // the foundry: its open workshop door, not the house
+const BAND_UP = 25 * Math.PI / 180, BAND_MID = 7.7 * Math.PI / 180, BAND = 35 * Math.PI / 180;
+function frameFor( H, d, rel ) {
+
+	// rel: the landmark's ground less the eye's height; the front from 0.3 m above its ground to H
+	const top = Math.atan2( rel + H, d ), bottom = Math.atan2( rel + 0.3, d );
+	const p = top - bottom <= BAND ? ( top + bottom ) / 2 - BAND_MID : top - BAND_UP;
+	return THREE.MathUtils.clamp( p, - 0.3, 0.6 );
+
+}
+
+function backFor( H ) {
+
+	// the nearest distance at which a landmark of height H fits the band from eye height on level ground
+	for ( let d = READ; d < 26; d += 1 ) if ( Math.atan2( H - 1.65, d ) - Math.atan2( 0.3 - 1.65, d ) <= BAND ) return d;
+	return 26;
+
+}
 const PACE = 1.25; // the tour's walking pace, m/s
 const AHEAD = 6; // the tour looks this far ahead along the way
 const EASE = 3000; // a look around by hand eases back after this long, ms
@@ -33,7 +55,7 @@ export function readGuide( raw ) {
 		const at = typeof s.at === 'string' ? s.at : ( Array.isArray( s.at ) && s.at.length === 2 && s.at.every( Number.isFinite ) ? { x: s.at[ 0 ], z: s.at[ 1 ] } : null );
 		if ( ! at ) continue;
 		out.stops.push( { name: str( s.name, 60 ), at, lift: Number.isFinite( s.lift ) ? THREE.MathUtils.clamp( s.lift, 1, 40 ) : 8,
-			text: str( s.text ), date: str( s.date, 160 ), place: str( s.place, 120 ), tag: str( s.tag, 80 ),
+			text: str( s.text ), date: str( s.date, 240 ), place: str( s.place, 200 ), tag: str( s.tag, 80 ),
 			source: str( s.source, 160 ).trim(), say: str( s.say, 1600 ).trim() } );
 
 	}
@@ -240,9 +262,17 @@ export class Guide {
 
 			const f = typeof s.at === 'string' ? faces[ s.at ] : null;
 			s.church = !! f;
+			s.tall = typeof s.at === 'string' ? TALL[ s.at ] || 0 : 0;
 			s.stand = nearestOpen( f ? osm.viewOf( f, 22 ) : s, walkable );
 			// the card opens within NEAR, or from the stand in front of a church if that is farther
 			s.near = Math.max( NEAR, Math.hypot( s.x - s.stand.x, s.z - s.stand.z ) + 3 );
+			// a church front's outward normal and half width, so the tour can stand square to it
+			if ( f && f.n ) {
+
+				s.normal = { x: f.n.x, z: f.n.z };
+				s.half = Math.min( 5, ( f.len || 8 ) / 2 );
+
+			}
 
 		}
 
@@ -482,7 +512,52 @@ export class Guide {
 
 			};
 			let k = pts.length - 1, look = st;
-			if ( st && Math.hypot( pts[ k ].x - st.x, pts[ k ].z - st.z ) < READ ) {
+			// a tall landmark: the point of the way in sight of it that stands farthest back, up to the
+			// distance that frames it whole (the way is walked back from the stop until it is past that)
+			const back = st && st.tall ? backFor( st.tall ) : 0;
+			let framed = false;
+			if ( back > READ ) {
+
+				// a church front is seen square enough (within 50 degrees of straight on) and whole: clear
+				// lines to its middle and to both sides, not just the middle
+				const square = ( a ) => {
+
+					if ( ! st.normal ) return sees( a );
+					const dx = a.x - st.x, dz = a.z - st.z, l = Math.hypot( dx, dz ) || 1;
+					if ( ( dx * st.normal.x + dz * st.normal.z ) / l < 0.64 ) return false;
+					const tx = - st.normal.z * st.half, tz = st.normal.x * st.half;
+					const saw = ( x, z ) => {
+
+						const L = Math.hypot( x - a.x, z - a.z );
+						for ( let d = 0.5; d < L - 2; d += 0.5 ) if ( ! this.walkable( a.x + ( x - a.x ) * d / L, a.z + ( z - a.z ) * d / L ) ) return false;
+						return true;
+
+					};
+					return sees( a ) && saw( st.x + tx, st.z + tz ) && saw( st.x - tx, st.z - tz );
+
+				};
+				let best = - 1, bd = READ;
+				for ( let i = k; i > first; i -- ) {
+
+					const d = Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z );
+					if ( d > back + 8 ) break;
+					if ( d >= bd && d <= back + 2 && square( pts[ i ] ) ) {
+
+						best = i; bd = d;
+
+					}
+
+				}
+
+				if ( best >= 0 ) {
+
+					k = best; framed = true;
+
+				}
+
+			}
+
+			if ( ! framed && st && Math.hypot( pts[ k ].x - st.x, pts[ k ].z - st.z ) < READ ) {
 
 				let i = k;
 				while ( i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) < READ ) i --;
@@ -498,7 +573,7 @@ export class Guide {
 
 				}
 
-			} else if ( st && ! sees( pts[ k ] ) ) {
+			} else if ( ! framed && st && ! sees( pts[ k ] ) ) {
 
 				// a landmark farther off but hidden: face the way ahead toward it
 				let j = k;
@@ -700,6 +775,26 @@ export class Guide {
 		const card = document.getElementById( 'mapcard' );
 		this.planCanvas = el( 'canvas', 'plan', null );
 		card.insertBefore( this.planCanvas, card.firstChild );
+		// a tap on a stop's number goes there (the tap then closes the card as any tap on it does)
+		this.planCanvas.addEventListener( 'click', ( e ) => {
+
+			const r = this.planCanvas.getBoundingClientRect(), hit = this.planHit;
+			if ( ! hit ) return;
+			const x = e.clientX - r.left, y = e.clientY - r.top;
+			let best = - 1, bd = 18;
+			hit.forEach( ( [ sx, sy ], i ) => {
+
+				const d = Math.hypot( sx - x, sy - y );
+				if ( d < bd ) {
+
+					bd = d; best = i;
+
+				}
+
+			} );
+			if ( best >= 0 ) this.goTo( best );
+
+		} );
 		new MutationObserver( () => {
 
 			if ( ! card.hidden ) this.drawPlan();
@@ -1015,7 +1110,7 @@ export class Guide {
 
 		}
 
-		let p = { x: w.pos.x, z: w.pos.z }, look = null, pitch = 0.04;
+		let p = { x: w.pos.x, z: w.pos.z }, look = null, pitch = 0.04, sway = 0;
 		const st = this.stops[ T.target ], face = this.stopLook[ T.target ] || st;
 		if ( T.paused ) {
 
@@ -1068,14 +1163,17 @@ export class Guide {
 
 			w.vel.set( 0, 0 );
 			look = face;
-			pitch = st && st.church ? 0.2 : 0.12;
+			pitch = this.pitchFor( st, p );
+			// after the first few seconds a slow look around, a little to each side, while the card is read
+			const t = ( now - ( this.readAt || now ) ) / 1000 - 5;
+			if ( t > 0 ) sway = 0.2 * Math.sin( t * Math.PI * 2 / 18 ) * Math.min( 1, t / 4 );
 			if ( now > T.until ) this.tourOn();
 
 		}
 
 		if ( look && Math.hypot( look.x - p.x, look.z - p.z ) > 0.5 ) {
 
-			const want = Math.atan2( - ( look.x - p.x ), - ( look.z - p.z ) );
+			const want = Math.atan2( - ( look.x - p.x ), - ( look.z - p.z ) ) + sway;
 			T.yaw += angle( want - T.yaw ) * ( 1 - Math.exp( - dt * 1.6 ) );
 
 		}
@@ -1096,8 +1194,16 @@ export class Guide {
 		if ( T.target >= this.next ) this.next = T.target + 1;
 		s.closed = false;
 		this.show( T.target );
-		this.expanded = this.touched = true;
-		this.card.classList.add( 'open' );
+		this.touched = true;
+		// on a phone with the voice on, the card stays a slim strip (name and source) so the landmark
+		// stays in view while it is read aloud; a tap opens the full text. Without a voice, the full card.
+		if ( this.touch && this.sound && this.narr.ok ) this.card.classList.add( 'listen' );
+		else {
+
+			this.expanded = true;
+			this.card.classList.add( 'open' );
+
+		}
 		const words = [ s.name, s.text, s.date ].join( ' ' ).split( /\s+/ ).filter( Boolean ).length;
 		const now = performance.now();
 		this.readAt = now;
@@ -1114,6 +1220,7 @@ export class Guide {
 			const done = ( spoke ) => {
 
 				if ( ! T.on || T.mode !== 'read' || T.target !== target || T.paused ) return;
+				if ( ! spoke ) this.fullCard(); // no voice after all: the text, in full
 				const t = performance.now() + 2000;
 				T.until = Math.min( T.until, spoke ? t : Math.max( t, read ) );
 
@@ -1121,6 +1228,16 @@ export class Guide {
 			if ( this.narr.say( text, done, 'stop', append ) ) T.until = now + Math.max( 3000, cap );
 
 		}
+
+	}
+
+	// the strip (voice on) becomes the full card when the voice goes: Sound turned off, or a voice that fails
+	fullCard() {
+
+		if ( this.here < 0 || ! this.card.classList.contains( 'listen' ) ) return;
+		this.card.classList.remove( 'listen' );
+		this.expanded = true;
+		this.card.classList.add( 'open' );
 
 	}
 
@@ -1160,6 +1277,8 @@ export class Guide {
 			return;
 
 		}
+
+		this.fullCard();
 
 		this.narr.stop();
 		const T = this.tour, s = this.stops[ T.target ];
@@ -1203,7 +1322,7 @@ export class Guide {
 		w.eyeY = this.groundY( p.x, p.z ) + 1.65;
 		const dx = s.x - p.x, dz = s.z - p.z;
 		if ( Math.hypot( dx, dz ) > 0.5 ) w.yaw = Math.atan2( - dx, - dz );
-		w.pitch = s.church ? 0.2 : 0.12;
+		w.pitch = this.pitchFor( s, p );
 		this.next = i;
 		this.moved = true;
 		// picked from Stops: its card opens, even if it was closed before
@@ -1248,7 +1367,9 @@ export class Guide {
 
 			const s = this.stops[ this.here ];
 			const walked = Math.hypot( w.pos.x - this.opened.x, w.pos.z - this.opened.z );
-			const away = Math.hypot( s.x - w.pos.x, s.z - w.pos.z ) > s.near + AWAY - NEAR;
+			// the tour reading this stop keeps its card, however far back it stands to frame the landmark
+			const reading = this.tour.on && this.tour.mode === 'read' && this.tour.target === this.here;
+			const away = ! reading && Math.hypot( s.x - w.pos.x, s.z - w.pos.z ) > s.near + AWAY - NEAR;
 			const idle = this.touch && ! this.expanded && ! this.touched && performance.now() - this.opened.t > IDLE;
 			if ( walked > WALKED || away || idle ) this.close();
 
@@ -1284,8 +1405,9 @@ export class Guide {
 			const a = Math.atan2( dx * rx + dz * rz, dx * fx + dz * fz );
 			this.arrow.style.transform = `rotate(${a.toFixed( 3 )}rad)`;
 			this.arrow.hidden = false;
-			const last = this.tour.on && this.tour.mode === 'read' && this.tour.target === this.stops.length - 1;
-			const text = last ? 'Tour: last stop' : this.tour.on ? `Tour: next, ${t.name}` : `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
+			// on the tour: "at" while stopped at a stop, "next" while walking to it
+			const at = this.tour.on && this.tour.mode === 'read', last = at && this.tour.target === this.stops.length - 1;
+			const text = at ? `Tour: at ${t.name}${last ? ', last stop' : ''}` : this.tour.on ? `Tour: next, ${t.name}` : `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
 			if ( this.toText.textContent !== text ) this.toText.textContent = text;
 
 		} else {
@@ -1326,7 +1448,7 @@ export class Guide {
 		this.opened = { x: w.pos.x, z: w.pos.z, t: performance.now() };
 		this.expanded = false;
 		this.touched = false;
-		this.card.classList.remove( 'open' );
+		this.card.classList.remove( 'open', 'listen' );
 		this.cardName.textContent = s.name;
 		this.cardText.textContent = s.text;
 		this.cardDate.textContent = s.date;
@@ -1339,6 +1461,16 @@ export class Guide {
 	}
 
 	// a plain plan from the map data: streets, houses, the way, the stops and where you are
+	// the tilt that frames a stop's landmark in the open part of the screen, seen from p
+	pitchFor( st, p ) {
+
+		if ( ! st ) return 0.12;
+		if ( ! st.tall ) return st.church ? 0.2 : 0.12;
+		const d = Math.max( 1, Math.hypot( st.x - p.x, st.z - p.z ) );
+		return frameFor( st.tall, d, this.groundY( st.x, st.z ) - ( this.groundY( p.x, p.z ) + 1.65 ) );
+
+	}
+
 	drawPlan() {
 
 		const cv = this.planCanvas, dpr = Math.min( devicePixelRatio, 2 );
@@ -1390,6 +1522,7 @@ export class Guide {
 		c.setLineDash( [] );
 		c.font = '11px Georgia, serif';
 		c.textBaseline = 'middle';
+		this.planHit = this.stops.map( ( s ) => P( s ) );
 		this.stops.forEach( ( s, i ) => {
 
 			const [ x, y ] = P( s );

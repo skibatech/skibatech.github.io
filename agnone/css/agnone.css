@@ -86,6 +86,9 @@
 	body.touch #poicard.up { transform: translate(-50%, 0); }
 	body.touch #poicard .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	body.touch #poicard .date, body.touch #poicard .tagline { display: none; }
+	/* the tour on a phone, voice on: the strip shows the name and the source line, not the text */
+	body.touch #poicard.listen:not(.open) .text { display: none; }
+	body.touch #poicard.listen:not(.open) .tagline { display: block; }
 	body.touch #poicard.open { overflow: auto; }
 	body.touch #poicard.open .text { white-space: normal; }
 	body.touch #poicard.open .date, body.touch #poicard.open .tagline { display: block; }

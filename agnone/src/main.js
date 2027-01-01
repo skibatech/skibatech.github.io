@@ -102,6 +102,14 @@ tab.drop( PICK );
 // once), the last load died: one level lighter, saved. Another tab never sees it, and a tab the
 // system closed in the background is stale by the time it comes back.
 const LOADING = 'agnone.loading', FRESH = 90e3;
+// the flag is stamped again at each loading step, so a load that dies late still reads as fresh
+let loading = false;
+function stamp() {
+
+	loading = true;
+	tab.set( LOADING, JSON.stringify( { q: qName, t: Date.now() } ) );
+
+}
 store.drop( LOADING ); // the site-wide flag of the first version
 let droppedLevel = false;
 let flag = null;
@@ -111,11 +119,15 @@ try {
 
 } catch ( e ) { /* not a flag */ }
 
-if ( flag && flag.q === qName && Date.now() - flag.t < FRESH && qName !== 'lite' ) {
+const age = flag && Number.isFinite( flag.t ) ? Date.now() - flag.t : - 1;
+if ( flag && flag.q === qName && age >= 0 && age < FRESH && qName !== 'lite' ) {
 
 	qName = qName === 'high' ? 'low' : 'lite';
-	store.set( 'agnone.quality', qName );
 	droppedLevel = true;
+	// saved only when the setting was the saved or default one (a link's q is used, never saved),
+	// and never over a lighter saved setting
+	const RANK = { high: 0, low: 1, lite: 2 };
+	if ( ! asked && ( ! saved || RANK[ qName ] > RANK[ saved ] ) ) store.set( 'agnone.quality', qName );
 
 }
 
@@ -130,10 +142,15 @@ if ( asked && asked !== qName ) {
 
 if ( ! params.get( 'shot' ) ) {
 
-	tab.set( LOADING, JSON.stringify( { q: qName, t: Date.now() } ) );
+	stamp();
 	// leaving or reloading on purpose is not a crash: a normal unload clears the flag, a page whose
 	// process died never gets here
-	addEventListener( 'pagehide', () => tab.drop( LOADING ) );
+	addEventListener( 'pagehide', () => {
+
+		loading = false;
+		tab.drop( LOADING );
+
+	} );
 
 }
 
@@ -172,7 +189,12 @@ const STAGES = [];
 function progress( name, f ) {
 
 	if ( failed ) return;
-	if ( name !== stage ) STAGES.push( { at: Math.round( performance.now() ), name } );
+	if ( name !== stage ) {
+
+		STAGES.push( { at: Math.round( performance.now() ), name } );
+		if ( loading ) stamp();
+
+	}
 	stage = name;
 	const p = Math.max( 0, Math.min( 100, Math.round( f * 100 ) ) );
 	bar.style.width = `${p}%`;
@@ -1023,6 +1045,7 @@ async function start() {
 
 		if ( failed ) return;
 		if ( picked === QUALITY.name ) store.set( 'agnone.quality', QUALITY.name );
+		loading = false;
 		tab.drop( LOADING );
 
 	}, 4000 );

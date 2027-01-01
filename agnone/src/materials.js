@@ -20,7 +20,8 @@ export const SETS = {
 	roofB: { set: 'clay_roof_tiles_02', tile: 2.4 },
 	wood: { set: 'medieval_wood', tile: 1.4 },
 	door: { set: 'rough_pine_door', tile: 2.2 },
-	iron: { set: 'rusty_metal', tile: 0.9, metal: true },
+	// forged iron reads dark from the street: the rusty set lifted down
+	iron: { set: 'rusty_metal', tile: 0.9, metal: true, lift: 0.62 },
 };
 
 // Untextured materials; tile is still used for the shared UV pass.

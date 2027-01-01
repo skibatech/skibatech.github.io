@@ -206,6 +206,24 @@ function styleFor( rng ) {
 // ---------------------------------------------------------------------------------------------
 
 const STONE_TRIM = C( '#e6dccb' );
+// shop doors near the walk, where the coppersmiths' stop sets out copperware
+const SHOPS = [];
+// a keystone, narrow at the foot, a unit tall
+const KEYSTONE = ( () => {
+
+	const k = new THREE.Shape();
+	k.moveTo( - 0.11, 0 ); k.lineTo( 0.11, 0 ); k.lineTo( 0.17, 1 ); k.lineTo( - 0.17, 1 ); k.lineTo( - 0.11, 0 );
+	return k;
+
+} )();
+// a stone corbel under a balcony, in side view: flat on top, curving back into the wall
+const CORBEL = ( () => {
+
+	const k = new THREE.Shape();
+	k.moveTo( 0, 0 ); k.lineTo( 0.5, 0 ); k.lineTo( 0.5, - 0.1 ); k.quadraticCurveTo( 0.12, - 0.12, 0, - 0.42 ); k.lineTo( 0, 0 );
+	return k;
+
+} )();
 const FAR_GLASS = C( '#4a4d52' );
 
 function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false, wide = null ) {
@@ -345,6 +363,17 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false,
 
 				}
 
+				// the keystone at the crown: Agnone's stone portals of the 1800s carry one (proven;
+				// carved dates and arms on some are left out)
+				const kh = op.arch ? 0.36 : 0.4;
+				B.add( extrude( KEYSTONE, 0.13, 1 ).scale( 1, kh, 1 ), 'ashlar', L( M( mx, op.arch ? op.y1 - 0.08 : op.y1 - 0.03, - 0.01 ) ), STONE_TRIM );
+				if ( op.shop ) {
+
+					const p = new THREE.Vector3( mx, op.y0, 0 ).applyMatrix4( F );
+					SHOPS.push( { x: p.x, y: p.y, z: p.z, yaw: Math.atan2( n.x, n.z ), w } );
+
+				}
+
 				const gl = Math.min( g( op.x0 ), g( op.x1 ) );
 				B.add( box( w + 0.3, Math.max( 0.12, op.y0 - gl + 0.2 ), 0.45 ), 'ashlar', L( M( mx, ( op.y0 + gl - 0.2 ) / 2 + 0.05, 0.1 ) ), STONE_TRIM );
 
@@ -400,6 +429,8 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false,
 
 			const bw = w + 0.8, bd = 0.6, y = op.y0 - 0.05;
 			B.add( box( bw, 0.1, bd ), 'ashlar', L( M( mx, y - 0.05, bd / 2 ) ), STONE_TRIM );
+			// two stone corbels carry the slab (likely for the time: stone balconies on brackets)
+			for ( const sx of [ - 1, 1 ] ) B.add( extrude( CORBEL, 0.14, 4 ), 'ashlar', L( M( mx + sx * ( bw / 2 - 0.3 ) + 0.07, y - 0.1, 0, - Math.PI / 2 ) ), STONE_TRIM );
 			B.add( box( bw, 0.03, 0.035 ), 'iron', L( M( mx, y + 0.98, bd - 0.03 ) ) );
 			for ( const sx of [ - 1, 1 ] ) B.add( box( 0.03, 0.03, bd ), 'iron', L( M( mx + sx * ( bw / 2 - 0.02 ), y + 0.98, bd / 2 ) ) );
 			// bars as thin flat strips: a sixth of the triangles of boxes, the same from the street
@@ -659,6 +690,7 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 	OBSTACLES.length = 0;
 	GUESSED_OUTLINES.length = 0;
 	for ( const k of Object.keys( SPOTS ) ) SPOTS[ k ].length = 0;
+	SHOPS.length = 0;
 	// pieces that read the ground (cart, bench, contact shading) use the plan's ground while building
 	setPlan( { groundY: heightAt, walkable: () => true } );
 	const { buildings, streets } = plan;
@@ -1307,6 +1339,20 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 
 	}
 
+	// the coppersmiths' shops: copperware set out at the shop doors around the coppersmiths' stop
+	// (the stop's place in poi.json is guessed, so is this display: basins and cauldrons stacked by
+	// the door, pans hung over it). Placed from a hash of the door, so the town's other draws stay as
+	// they were.
+	const COPPER = { x: 62, z: - 18 };
+	// a stack goes only where the street is at least 3 m across, so no lane is closed by it
+	const roomy = ( x, z, nx, nz ) => {
+
+		for ( let d = 0.3; d <= 3; d += 0.25 ) if ( inBuilding( x + nx * d, z + nz * d ) ) return false;
+		return true;
+
+	};
+	for ( const sp of SHOPS ) if ( Math.hypot( sp.x - COPPER.x, sp.z - COPPER.z ) < 40 ) copperWare( B, sp, roomy );
+
 	// a little life along the corso
 	for ( const s of route ) for ( let i = 1; i < s.pts.length - 1; i += 2 ) {
 
@@ -1415,6 +1461,35 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 }
 
 // A washing line between two house walls, with cloths pegged along it.
+// copperware at a shop door: a basin with a cauldron on it each side of the door, a pan on the wall
+const COPPER_TINT = C( '#ffc09a' );
+const POT_SHAPE = [ [ 0, 0 ], [ 0.3, 0.01 ], [ 0.44, 0.1 ], [ 0.5, 0.32 ], [ 0.48, 0.58 ], [ 0.44, 0.68 ], [ 0.5, 0.71 ], [ 0.5, 0.74 ] ].map( ( [ x, y ] ) => new THREE.Vector2( x, y ) );
+const BASIN_SHAPE = [ [ 0, 0 ], [ 0.42, 0.01 ], [ 0.5, 0.1 ], [ 0.54, 0.26 ], [ 0.58, 0.3 ] ].map( ( [ x, y ] ) => new THREE.Vector2( x, y ) );
+function copperWare( B, sp, roomy ) {
+
+	const hash = Math.abs( Math.sin( sp.x * 12.9898 + sp.z * 78.233 ) * 43758.5453 ) % 1;
+	const F = M( sp.x, sp.y, sp.z, sp.yaw );
+	const L = ( m ) => mul( F, m );
+	for ( const sx of [ - 1, 1 ] ) {
+
+		const x = sx * ( sp.w / 2 + 0.55 );
+		const at = new THREE.Vector3( x, 0, 0 ).applyMatrix4( F );
+		if ( ! roomy( at.x, at.z, Math.sin( sp.yaw ), Math.cos( sp.yaw ) ) ) continue;
+		const b = 0.9 + 0.3 * ( ( hash * ( sx + 3 ) ) % 1 );
+		B.add( new THREE.LatheGeometry( BASIN_SHAPE, 16 ).scale( b, b, b ), 'bronze', L( M( x, 0, 0.5 ) ), COPPER_TINT );
+		const c = 0.55 + 0.2 * ( ( hash * ( sx + 5 ) ) % 1 );
+		B.add( new THREE.LatheGeometry( POT_SHAPE, 16 ).scale( c, c, c ), 'bronze', L( M( x, 0.3 * b - 0.02, 0.5 ) ), COPPER_TINT );
+		// a pan hung flat on the wall above the stack
+		const r = 0.2 + 0.05 * ( ( hash * ( sx + 7 ) ) % 1 );
+		B.add( new THREE.CylinderGeometry( r, r * 0.85, 0.05, 14 ).rotateX( Math.PI / 2 ), 'bronze', L( M( x, 1.18, 0.05 ) ), COPPER_TINT );
+		// the stack stands in the street: walkers and the tour keep off it
+		const o = new THREE.Vector3( x, 0, 0.5 ).applyMatrix4( F );
+		OBSTACLES.push( { x: o.x, z: o.z, r: 0.1 + 0.6 * b } );
+
+	}
+
+}
+
 function laundryLine( B, rng, a, b, y ) {
 
 	const L = Math.hypot( b.x - a.x, b.z - a.z );

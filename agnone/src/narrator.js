@@ -38,8 +38,10 @@ export class Narrator {
 
 		const en = list.filter( ( v ) => /^en([-_]|$)/i.test( v.lang || '' ) );
 		const us = en.filter( ( v ) => /^en[-_]US$/i.test( v.lang ) );
-		const best = ( l ) => l.find( ( v ) => v.localService ) || l[ 0 ];
-		this.voice = best( us ) || best( en ) || null;
+		// a voice on the device first: a network voice sends the text to the voice's vendor, so it is
+		// used only when the device has no English voice of its own
+		const local = ( l ) => l.find( ( v ) => v.localService );
+		this.voice = local( us ) || local( en ) || us[ 0 ] || en[ 0 ] || null;
 
 	}
 

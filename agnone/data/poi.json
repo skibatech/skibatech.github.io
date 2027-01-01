@@ -6,7 +6,7 @@
     "Walk through the gate and up the corso to Piazza Plebiscito."
   ],
   "tagDefault": "Checked against the sources named, December 31, 2026",
-  "welcome": "Welcome to Agnone, a hill town in the Molise region of southern Italy. It stands on a hilltop about 2,650 feet up, above the Verrino river. For centuries this was a town of craftsmen: coppersmiths, goldsmiths, ironworkers, stone carvers, and bell founders. About 7,500 people lived here in 1800 and more than 10,000 by 1901. The year is about 1870. Walk in where the main gate stood.",
+  "welcome": "Welcome to Agnone, a hill town in the Molise region of southern Italy. It stands on a hilltop about 2,700 feet up, above the Verrino river. For centuries this was a town of craftsmen: coppersmiths, goldsmiths, ironworkers, stone carvers, and bell founders. About 7,500 people lived here in 1800 and more than 10,000 by 1901. The year is about 1870. Walk in where the main gate stood.",
   "stops": [
     {
       "id": "gate",
@@ -18,7 +18,7 @@
       "place": "Place proven · Form after the 1667 painting and guessed",
       "tag": "",
       "source": "Source: a local historian's 2008 study of the town's form and 2013 reading of a painting of 1667",
-      "say": "Porta Maggiore. The main gate of the walled town, opened when the walls were pushed out in the 1400s or 1500s. It was also called Porta Puglia and Porta Santa Margherita, the second after a church that stood just outside. It stood across the corso at today's Largo Sabelli. A painting of 1667 shows it with two round towers. The gate is gone today. The year it came down was not found, so it may not have stood in 1870. Over the arch was a stone shield with the arms of the house of Aragon. It is the only piece of the gate left and it is kept in the town's museum. From the gate a wall with three tall square towers ran up the slope behind a moat."
+      "say": "Porta Maggiore. The main gate of the walled town, opened when the walls were pushed out in the 1400s or 1500s. It was also called Porta Puglia and Porta Santa Margherita, the second after a church that stood just outside. It stood across the corso at today's Largo Sabelli. A painting of 1667 shows it with two round towers. The same painting shows a wall with three tall square towers climbing the slope from the gate behind a moat. The picture was later repainted, so its details are only a guide. The gate is gone today. The year it came down was not found, so it may not have stood in 1870. Over the arch was a stone shield with the arms of the house of Aragon. It is the only piece of the gate left and it is kept in the town's museum."
     },
     {
       "id": "emidio",
@@ -42,7 +42,7 @@
       "place": "",
       "tag": "",
       "source": "Source: a local historian's study of the town's form, 2008",
-      "say": "The corso. The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found. The new quarter had three blocks built around large courtyards and two plain rows of small houses for poorer families. Before the plague of 1656 the town held more than ten thousand people."
+      "say": "The corso. The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found. The new quarter had three blocks built around large courtyards and two plain rows of small houses for poorer families. A local historian writes that the town held more than ten thousand people before the plague of 1656. The 1929 Italian Encyclopedia counts far fewer, so the figure is an estimate."
     },
     {
       "id": "copper",
@@ -54,19 +54,19 @@
       "place": "Place guessed: no source names a coppersmiths' street",
       "tag": "",
       "source": "Source: the town's own visitor pages, the Italian heritage trust, and the Italian Encyclopedia, 1929",
-      "say": "The coppersmiths' shops. Copper was the town's great trade. Water-driven works down on the Verrino hammered out sheets and discs and the workshops in town shaped them into pots, cauldrons, and water jars. People from here were known as r' callarar de Agneun, the coppersmiths of Agnone. More than 150 families worked copper in the tax register of 1753. Counts of workshops for that time run from 171 to more than 180. The town's statutes of 1456 already set strict rules for working copper. The copper ware is said to have been made in winter and sold at the summer fairs."
+      "say": "The coppersmiths' shops. Copper was the town's great trade. Water-driven works down on the Verrino hammered out sheets and discs and the workshops in town shaped them into pots, cauldrons, and water jars. People from here were known as r' callarar de Agneun, the coppersmiths of Agnone. The town's pages count more than 150 families working copper in the tax register of 1753. Counts of workshops for that time run from 171 to more than 180. The town's pages also say its statutes of 1456 already set strict rules for working copper. The copper ware is said to have been made in winter and sold at the summer fairs."
     },
     {
       "id": "piazza",
       "name": "Piazza Plebiscito",
       "at": "squareEdge",
       "lift": 10,
-      "text": "Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore and the Palazzo Martisciano.",
-      "date": "Renamed on October 21, 1860, the day of the vote to join Italy.",
+      "text": "Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore, and the Palazzo Martisciano.",
+      "date": "Renamed for the vote of October 21, 1860, when the south chose union with Italy.",
       "place": "",
       "tag": "",
       "source": "Source: a local historian's 2008 study of the town's form and the town's own visitor pages",
-      "say": "Piazza Plebiscito. Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore and the Palazzo Martisciano. Renamed on October 21, 1860, the day of the vote to join Italy. The governor's house is from the 1500s. Where the coffee house stands, the gentlemen of the town once had their club for talk, cards, billiards, and dancing."
+      "say": "Piazza Plebiscito. Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore, and the Palazzo Martisciano. It was renamed for the vote of October 21, 1860, when the south chose union with Italy. The town's pages date the governor's house to the 1500s. They say that where the coffee house stands the gentlemen of the town once had their club for talk, cards, billiards, and dancing."
     },
     {
       "id": "tomolo",
@@ -78,19 +78,19 @@
       "place": "",
       "tag": "",
       "source": "Source: the town's own visitor pages",
-      "say": "The grain-measuring stone. The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. In 1882 a fountain of Carrara marble with four cast-iron dragons took its place. Replaced by the fountain in 1882. The stone is kept in the town's museum. Each dragon carries the town's griffin on its chest."
+      "say": "The grain-measuring stone. The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. The town's pages say that in 1882 the mayor had a fountain of Carrara marble put up in its place, with four cast-iron dragons that each carry the town's griffin on the chest. The stone is kept in the town's museum."
     },
     {
       "id": "marco",
       "name": "San Marco Evangelista",
       "at": "marco",
       "lift": 16,
-      "text": "The mother church, on the high point of the old core where a Lombard fort once stood. Venetian settlers dedicated it to their patron. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884.",
-      "date": "Early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The inside was rebuilt after a fire on Christmas night, 1610.",
+      "text": "The mother church, on the high point of the old core where a Lombard fort once stood. Tradition says Venetian settlers gave it to their patron, Saint Mark. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884.",
+      "date": "Early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The town's pages say the inside was rebuilt after a fire on Christmas night, 1610.",
       "place": "Placed from the map, front guessed",
       "tag": "",
       "source": "Source: a local historian's study of the town's form, 2008, the town's own visitor pages, and an encyclopedia page citing a 2011 guidebook",
-      "say": "San Marco Evangelista. The mother church, on the high point of the old core where a Lombard fort once stood. Venetian settlers dedicated it to their patron. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884. Early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The inside was rebuilt after a fire on Christmas night, 1610. A fire on Christmas night in 1610 gutted it. It was rebuilt with one nave where there had been three and the main door was moved to the other end, beside the bell tower. Inside is the statue of the town's patron saint, San Cristanziano."
+      "say": "San Marco Evangelista. The mother church, on the high point of the old core where a Lombard fort once stood. Tradition says Venetian soldiers and craftsmen settled here in the Middle Ages with a local lord who had served the Doge of Venice and that the church was given to their patron, Saint Mark. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884. It dates from the early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The town's pages say a fire on Christmas night in 1610 gutted it. It was rebuilt with one nave where there had been three and the main door was moved to the other end, beside the bell tower. Inside is the statue of the town's patron saint, San Cristanziano."
     },
     {
       "id": "foundry",
