@@ -10,6 +10,12 @@ const WALKED = 3; // it closes by itself after this many meters walked since it 
 const IDLE = 8000; // or after this long, if still collapsed and untouched (touch screens)
 const REARM = 20; // once closed, it opens again only after leaving beyond this many meters
 const THUMBS = 240; // touch screens: the bottom this many pixels hold the two thumb rings
+const CLEAR = 0.8; // room the tour keeps from walls where the street allows, m
+const READ = 6; // the tour reads a stop from at least this far from its landmark, m
+const PACE = 1.25; // the tour's walking pace, m/s
+const AHEAD = 6; // the tour looks this far ahead along the way
+const EASE = 3000; // a look around by hand eases back after this long, ms
+const angle = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
 
 // ---- data: only well-formed entries count ----
 const str = ( v, max = 400 ) => ( typeof v === 'string' ? v.slice( 0, max ) : '' );
@@ -107,7 +113,10 @@ async function findWay( a, b, walkable, offRoute, step ) {
 		return state[ i ] === 1;
 
 	};
-	const g = new Float32Array( W * H ).fill( Infinity ), from = new Int32Array( W * H ).fill( - 1 );
+	// costs in full precision: a float32 store can round a cost up, and the same cell is then
+	// found cheaper on every look and queued again without end
+	const g = new Float64Array( W * H ).fill( Infinity ), from = new Int32Array( W * H ).fill( - 1 );
+	const done = new Uint8Array( W * H );
 	const s = cell( a ), t = cell( b );
 	state[ s ] = 1; state[ t ] = 1;
 	g[ s ] = 0;
@@ -119,6 +128,9 @@ async function findWay( a, b, walkable, offRoute, step ) {
 
 		const i = heap.pop();
 		if ( i === t ) break;
+		// a cell already settled by a cheaper entry is not opened again
+		if ( done[ i ] ) continue;
+		done[ i ] = 1;
 		if ( ( ++ n & 1023 ) === 0 ) await step();
 		const ix = i % W, iz = ( i - ix ) / W;
 		for ( let dz = - 1; dz <= 1; dz ++ ) for ( let dx = - 1; dx <= 1; dx ++ ) {
@@ -194,11 +206,15 @@ export class Guide {
 		this.opened = { x: 0, z: 0, t: 0 }; // where and when it opened
 		this.expanded = false; // touch screens: the full text is showing
 		this.touched = false; // touch screens: the card was tapped
+		// the tour: on, paused, where along the way (s, m) and how fast, the stop it walks to, and
+		// a look around by hand (off), kept apart from the way it would face
+		this.tour = { on: false, paused: false, mode: 'walk', s: 0, v: 0, target: 0, until: 0, h: {}, ha: {},
+			yaw: 0, pitch: 0, offYaw: 0, offPitch: 0, lastYaw: 0, lastPitch: 0, lookT: 0, conn: null, cs: 0, ch: {} };
 		this.way = [];
 		this.moved = false;
 		const q = osm.square;
 		const front = ( f ) => ( f ? { x: f.mx, z: f.mz } : null );
-		const anchors = { gate: osm.gate, emidio: front( osm.emidioFront ), marco: front( osm.marcoFront ), square: q, squareEdge: { x: q.x + 14, z: q.z - 3 } };
+		const anchors = { gate: osm.gate, emidio: front( osm.emidioFront ), marco: front( osm.marcoFront ), foundry: front( osm.foundryFront ), square: q, squareEdge: { x: q.x + 14, z: q.z - 3 } };
 		this.stops = data.stops.map( ( s ) => {
 
 			const p = typeof s.at === 'string' ? anchors[ s.at ] : s.at;
@@ -206,7 +222,7 @@ export class Guide {
 
 		} ).filter( Boolean );
 		// where to stand for each stop: in front of a church, else the nearest open ground
-		const faces = { emidio: osm.emidioFront, marco: osm.marcoFront };
+		const faces = { emidio: osm.emidioFront, marco: osm.marcoFront, foundry: osm.foundryFront };
 		for ( const s of this.stops ) {
 
 			const f = typeof s.at === 'string' ? faces[ s.at ] : null;
@@ -225,10 +241,17 @@ export class Guide {
 		const offRoute = ( x, z ) => Math.min( Math.max( 0, this.osm.routeDist( x, z ) - 4 ), 40 ) * 0.06;
 		let from = this.start;
 		this.way = [];
+		this.legs = [];
 		for ( const s of this.stops ) {
 
-			const leg = await findWay( from, s.stand, this.walkable, offRoute, step );
+			// the way keeps to ground with room on every side, so it never squeezes through a crack
+			// between two houses; only where there is no such way does it take the plain one
+			const W = this.walkable, R = 0.7;
+			const roomy = ( x, z ) => W( x, z ) && W( x + R, z ) && W( x - R, z ) && W( x, z + R ) && W( x, z - R );
+			let leg = await findWay( from, s.stand, roomy, offRoute, step );
+			if ( leg.length <= 2 ) leg = await findWay( from, s.stand, W, offRoute, step );
 			this.way.push( ...( this.way.length ? leg.slice( 1 ) : leg ) );
+			this.legs.push( leg );
 			from = s.stand;
 			// where a jump to this stop lands: its own stand, or, when that is on top of the
 			// landmark, about 9 m back along the way, so the landmark is in view and its card open
@@ -247,6 +270,250 @@ export class Guide {
 			}
 
 		}
+
+		this.tourPath();
+
+	}
+
+	// the tour's way: each leg rounded at its corners (kept to open ground) and measured, with the
+	// distance along it at which each stop is reached
+	tourPath() {
+
+		const round = ( pts ) => {
+
+			let p = pts;
+			for ( let k = 0; k < 2 && p.length > 2; k ++ ) {
+
+				const q = [ p[ 0 ] ];
+				for ( let i = 0; i < p.length - 1; i ++ ) {
+
+					const a = p[ i ], b = p[ i + 1 ];
+					for ( const t of [ 0.25, 0.75 ] ) {
+
+						const c = { x: a.x + ( b.x - a.x ) * t, z: a.z + ( b.z - a.z ) * t };
+						if ( this.walkable( c.x, c.z ) ) q.push( c );
+
+					}
+
+				}
+
+				q.push( p[ p.length - 1 ] );
+				p = q;
+
+			}
+
+			return p;
+
+		};
+		const pts = [], S = [];
+		this.stopAt = [];
+		this.stopLook = [];
+		for ( const leg of this.legs ) {
+
+			// resampled every half meter; a sample that grazes a corner or a barrel moves to open ground
+			const r = round( leg ), fine = [ r[ 0 ] ];
+			for ( let i = 0; i < r.length - 1; i ++ ) {
+
+				const a = r[ i ], b = r[ i + 1 ], l = Math.hypot( b.x - a.x, b.z - a.z ), n = Math.max( 1, Math.ceil( l / 0.5 ) );
+				const sx = - ( b.z - a.z ) / ( l || 1 ), sz = ( b.x - a.x ) / ( l || 1 ); // sideways
+				for ( let k = 1; k <= n; k ++ ) {
+
+					let q = { x: a.x + ( b.x - a.x ) * k / n, z: a.z + ( b.z - a.z ) * k / n };
+					// stepped sideways, a little at a time, to whichever side is open first
+					for ( let o = 0.25; o <= 2 && ! this.walkable( q.x, q.z ); o += 0.25 ) {
+
+						const L = { x: q.x + sx * o, z: q.z + sz * o }, R = { x: q.x - sx * o, z: q.z - sz * o };
+						if ( this.walkable( L.x, L.z ) ) q = L;
+						else if ( this.walkable( R.x, R.z ) ) q = R;
+
+					}
+
+					fine.push( q );
+
+				}
+
+			}
+
+			// room to stand: each point between the ends eases away from the walls near it, up to
+			// CLEAR where the street is wide enough (the camera never brushes a wall), then the
+			// wobble that leaves is smoothed out, keeping only points still on open ground
+			const D = [];
+			for ( let k = 0; k < 12; k ++ ) D.push( [ Math.cos( k * Math.PI / 6 ), Math.sin( k * Math.PI / 6 ) ] );
+			const ease = () => {
+
+				for ( let i = 1; i < fine.length - 1; i ++ ) {
+
+					const q = fine[ i ];
+					for ( let it = 0; it < 10; it ++ ) {
+
+						let bx = 0, bz = 0;
+						for ( const d of D ) if ( ! this.walkable( q.x + d[ 0 ] * CLEAR, q.z + d[ 1 ] * CLEAR ) ) {
+
+							bx += d[ 0 ]; bz += d[ 1 ];
+
+						}
+
+						const l = Math.hypot( bx, bz );
+						if ( l < 1e-6 ) break;
+						const nx = q.x - bx / l * 0.1, nz = q.z - bz / l * 0.1;
+						if ( ! this.walkable( nx, nz ) ) break;
+						q.x = nx; q.z = nz;
+
+					}
+
+				}
+
+			};
+			ease();
+			for ( let pass = 0; pass < 3; pass ++ ) for ( let i = 1; i < fine.length - 1; i ++ ) {
+
+				const a = fine[ i - 1 ], b = fine[ i ], c = fine[ i + 1 ];
+				const x = ( a.x + 2 * b.x + c.x ) / 4, z = ( a.z + 2 * b.z + c.z ) / 4;
+				if ( this.walkable( x, z ) ) {
+
+					b.x = x; b.z = z;
+
+				}
+
+			}
+
+			// smoothing can pull a point back toward a corner: ease it off again. In a lane too narrow
+			// for CLEAR the pushes cancel out, so a point still close to a wall takes the spot within
+			// half a meter with the most room (the middle of the lane)
+			ease();
+			const room = ( x, z ) => {
+
+				for ( let r = 0.1; r <= 0.6; r += 0.1 ) for ( const d of D ) if ( ! this.walkable( x + d[ 0 ] * r, z + d[ 1 ] * r ) ) return r;
+				return 0.7;
+
+			};
+			const centre = ( q ) => {
+
+				let best = room( q.x, q.z );
+				if ( best >= 0.4 ) return;
+				let bx = q.x, bz = q.z;
+				for ( let dx = - 0.5; dx <= 0.5; dx += 0.1 ) for ( let dz = - 0.5; dz <= 0.5; dz += 0.1 ) {
+
+					const x = q.x + dx, z = q.z + dz;
+					if ( dx * dx + dz * dz > 0.26 || ! this.walkable( x, z ) ) continue;
+					const r = room( x, z );
+					if ( r > best ) {
+
+						best = r; bx = x; bz = z;
+
+					}
+
+				}
+
+				q.x = bx; q.z = bz;
+
+			};
+			for ( let i = 1; i < fine.length - 1; i ++ ) centre( fine[ i ] );
+			// then in order and close together: a short step that doubles back is dropped, and a gap left
+			// where points bunched up is filled again, the new points centred too, so no chord
+			// between two points cuts a corner
+			const even = [ fine[ 0 ] ];
+			for ( let i = 1; i < fine.length; i ++ ) {
+
+				const a = even[ even.length - 1 ], b = fine[ i ], o = even[ even.length - 2 ];
+				const l = Math.hypot( b.x - a.x, b.z - a.z );
+				const last = i === fine.length - 1;
+				if ( ! last && ( l < 0.05 || ( o && l < 0.6 && ( b.x - a.x ) * ( a.x - o.x ) + ( b.z - a.z ) * ( a.z - o.z ) < 0 ) ) ) continue;
+				const n = Math.max( 1, Math.ceil( l / 0.4 ) );
+				for ( let k = 1; k < n; k ++ ) {
+
+					const q = { x: a.x + ( b.x - a.x ) * k / n, z: a.z + ( b.z - a.z ) * k / n };
+					if ( this.walkable( q.x, q.z ) ) {
+
+						centre( q );
+						even.push( q );
+
+					}
+
+				}
+
+				even.push( b );
+
+			}
+
+			// the refill can leave a small zigzag of its own: drop those too
+			for ( let pass = 0; pass < 3; pass ++ ) for ( let i = even.length - 2; i >= 2; i -- ) {
+
+				const o = even[ i - 2 ], a = even[ i - 1 ], b = even[ i ];
+				if ( Math.hypot( b.x - a.x, b.z - a.z ) < 0.6 && ( b.x - a.x ) * ( a.x - o.x ) + ( b.z - a.z ) * ( a.z - o.z ) < 0 ) even.splice( i, 1 );
+
+			}
+
+			const first = Math.max( 0, pts.length - 1 );
+			for ( const p of even ) {
+
+				const l = pts[ pts.length - 1 ];
+				const d = l ? Math.hypot( p.x - l.x, p.z - l.z ) : 0;
+				if ( l && d < 0.05 ) continue;
+				S.push( l ? S[ S.length - 1 ] + d : 0 );
+				pts.push( p );
+
+			}
+
+			// where the tour stops to read, and what it faces: the nearest point of the way between
+			// READ and 2 * READ short of the landmark with nothing between (the landmark's own last
+			// 2 m aside); with none, the stop itself, facing on the way it came in
+			const st = this.stops[ this.stopAt.length ];
+			const sees = ( a ) => {
+
+				const L = Math.hypot( st.x - a.x, st.z - a.z );
+				for ( let d = 0.5; d < L - 2; d += 0.5 ) if ( ! this.walkable( a.x + ( st.x - a.x ) * d / L, a.z + ( st.z - a.z ) * d / L ) ) return false;
+				return true;
+
+			};
+			let k = pts.length - 1, look = st;
+			if ( st && Math.hypot( pts[ k ].x - st.x, pts[ k ].z - st.z ) < READ ) {
+
+				let i = k;
+				while ( i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) < READ ) i --;
+				while ( i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) <= 2 * READ && ! sees( pts[ i ] ) ) i --;
+				if ( Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) <= 2 * READ && sees( pts[ i ] ) ) k = i;
+				else {
+
+					// on the way it came in: a point a few meters on past the stop, in that line
+					let j = k;
+					while ( j > first && S[ k ] - S[ j ] < 4 ) j --;
+					const dx = pts[ k ].x - pts[ j ].x, dz = pts[ k ].z - pts[ j ].z, l = Math.hypot( dx, dz ) || 1;
+					look = { x: pts[ k ].x + dx / l * READ, z: pts[ k ].z + dz / l * READ };
+
+				}
+
+			} else if ( st && ! sees( pts[ k ] ) ) {
+
+				// a landmark farther off but hidden: face the way ahead toward it
+				let j = k;
+				while ( j > first && S[ k ] - S[ j ] < 4 ) j --;
+				const dx = pts[ k ].x - pts[ j ].x, dz = pts[ k ].z - pts[ j ].z, l = Math.hypot( dx, dz ) || 1;
+				look = { x: pts[ k ].x + dx / l * READ, z: pts[ k ].z + dz / l * READ };
+
+			}
+
+			this.stopAt.push( S[ k ] );
+			if ( st ) this.stopLook.push( look );
+
+		}
+
+		this.path = { pts, S };
+
+	}
+
+	// the point at distance s along a measured way; h keeps the last segment, so a steady walk costs
+	// a step or two per frame
+	along( way, s, h ) {
+
+		const { pts, S } = way;
+		let i = Math.min( h.i || 0, pts.length - 2 );
+		while ( i < pts.length - 2 && S[ i + 1 ] < s ) i ++;
+		while ( i > 0 && S[ i ] > s ) i --;
+		h.i = i;
+		const a = pts[ i ], b = pts[ i + 1 ] || a, l = ( S[ i + 1 ] ?? S[ i ] ) - S[ i ];
+		const t = l > 0 ? Math.min( 1, Math.max( 0, ( s - S[ i ] ) / l ) ) : 0;
+		return { x: a.x + ( b.x - a.x ) * t, z: a.z + ( b.z - a.z ) * t };
 
 	}
 
@@ -329,9 +596,15 @@ export class Guide {
 			this.card.classList.toggle( 'open', this.expanded );
 
 		} );
+		// Esc closes the top layer first: the map card, then the Stops list, then the tour, then the card
 		addEventListener( 'keydown', ( e ) => {
 
-			if ( e.code === 'Escape' && this.here >= 0 ) this.close( true );
+			if ( e.code !== 'Escape' ) return;
+			const map = document.getElementById( 'mapcard' );
+			if ( map && ! map.hidden ) map.hidden = true;
+			else if ( this.list && ! this.list.hidden ) this.list.hidden = true;
+			else if ( this.tour.on ) this.tourHalt( false );
+			else if ( this.here >= 0 ) this.close( true );
 
 		} );
 
@@ -353,6 +626,7 @@ export class Guide {
 		btn.id = 'stopsbtn';
 		btn.textContent = 'Stops';
 		hud.insertBefore( btn, document.getElementById( 'mapbtn' ) );
+		this.mountTour( hud, btn );
 		this.list = el( 'div', '', body );
 		this.list.id = 'stops';
 		this.list.hidden = true;
@@ -396,9 +670,388 @@ export class Guide {
 
 	}
 
+	// ---- the tour: walks the way by itself, stop to stop, and reads each card ----
+	mountTour( hud, stopsBtn ) {
+
+		const body = document.body;
+		const b = el( 'button', '', null );
+		b.id = 'tourbtn';
+		b.textContent = 'Tour';
+		hud.insertBefore( b, stopsBtn );
+		b.addEventListener( 'click', ( e ) => {
+
+			e.stopPropagation();
+			b.blur();
+			if ( this.tour.on ) this.tourHalt( false );
+			else this.tourGo();
+
+		} );
+		// Pause or Resume, Next stop and End tour, thumb-sized, clear of the thumb rings
+		this.tourBar = el( 'div', '', body );
+		this.tourBar.id = 'tourbar';
+		this.tourBar.hidden = true;
+		const btn = ( text, fn ) => {
+
+			const x = el( 'button', '', this.tourBar );
+			x.type = 'button';
+			x.textContent = text;
+			x.addEventListener( 'click', ( e ) => {
+
+				e.stopPropagation();
+				x.blur();
+				fn();
+
+			} );
+			return x;
+
+		};
+		this.pauseBtn = btn( 'Pause', () => this.tourPause() );
+		btn( 'Next stop', () => this.tourNext() );
+		btn( 'End tour', () => this.tourHalt( false ) );
+		// a short line when walking by hand stops the tour
+		this.tourMsg = el( 'div', '', body );
+		this.tourMsg.id = 'tourmsg';
+		this.tourMsg.hidden = true;
+		// the end of the tour
+		this.tourEndCard = el( 'div', '', body );
+		this.tourEndCard.id = 'tourend';
+		this.tourEndCard.hidden = true;
+		el( 'div', 'title', this.tourEndCard ).textContent = 'End of the tour';
+		const row = el( 'div', 'row', this.tourEndCard );
+		for ( const [ text, fn ] of [ [ 'Walk on your own', () => this.tourHalt( false ) ], [ 'Start again', () => this.tourGo( true ) ] ] ) {
+
+			const x = el( 'button', '', row );
+			x.type = 'button';
+			x.textContent = text;
+			x.addEventListener( 'click', ( e ) => {
+
+				e.stopPropagation();
+				x.blur();
+				this.tourEndCard.hidden = true;
+				fn();
+
+			} );
+
+		}
+
+		// on a computer: Space pauses, N goes to the next stop, Esc ends
+		addEventListener( 'keydown', ( e ) => {
+
+			if ( ! this.tour.on ) return;
+			if ( e.code === 'Space' ) {
+
+				// a focused button would also take the Space as a click when the key comes up
+				if ( document.activeElement instanceof HTMLButtonElement ) document.activeElement.blur();
+				e.preventDefault();
+				this.tourPause();
+
+			} else if ( e.code === 'KeyN' ) this.tourNext();
+
+		} );
+
+	}
+
+	// start, or go on from here: from the nearest point of the way, toward the next stop not yet seen
+	async tourGo( again = false ) {
+
+		const T = this.tour, w = this.walker, P = this.path;
+		if ( ! P || P.pts.length < 2 || T.busy ) return;
+		this.tourMsg.hidden = true;
+		this.tourEndCard.hidden = true;
+		if ( this.list ) this.list.hidden = true;
+		let s = 0;
+		if ( again ) {
+
+			this.next = 0;
+			for ( const st of this.stops ) st.closed = false;
+			const p = P.pts[ 0 ];
+			w.pos.set( p.x, 0, p.z );
+			w.eyeY = this.groundY( p.x, p.z ) + 1.65;
+
+		} else {
+
+			// the nearest point of the way
+			let best = Infinity;
+			for ( let i = 0; i < P.pts.length; i ++ ) {
+
+				const d = Math.hypot( P.pts[ i ].x - w.pos.x, P.pts[ i ].z - w.pos.z );
+				if ( d < best ) {
+
+					best = d; s = P.S[ i ];
+
+				}
+
+			}
+
+		}
+
+		let target = this.next;
+		while ( target < this.stops.length && this.stopAt[ target ] < s - 2 ) target ++;
+		if ( target >= this.stops.length ) return this.tourGo( true );
+		T.conn = null;
+		// off the way: a short walk back to it first, found once now
+		const p = this.along( P, s, T.h );
+		if ( Math.hypot( p.x - w.pos.x, p.z - w.pos.z ) > 2.5 ) {
+
+			T.busy = true;
+			const offRoute = ( x, z ) => Math.min( Math.max( 0, this.osm.routeDist( x, z ) - 4 ), 40 ) * 0.06;
+			const leg = await findWay( { x: w.pos.x, z: w.pos.z }, p, this.walkable, offRoute, async () => {} );
+			T.busy = false;
+			// findWay gives back the bare two ends when it found no way: walk that line only if it is open
+			let clear = leg.length > 2;
+			if ( ! clear ) {
+
+				const L = Math.hypot( p.x - w.pos.x, p.z - w.pos.z );
+				clear = true;
+				for ( let d = 0.25; d < L && clear; d += 0.25 ) clear = this.walkable( w.pos.x + ( p.x - w.pos.x ) * d / L, w.pos.z + ( p.z - w.pos.z ) * d / L );
+
+			}
+
+			if ( clear ) {
+
+				const S = [ 0 ];
+				for ( let i = 1; i < leg.length; i ++ ) S.push( S[ i - 1 ] + Math.hypot( leg[ i ].x - leg[ i - 1 ].x, leg[ i ].z - leg[ i - 1 ].z ) );
+				T.conn = { pts: leg, S };
+				T.cs = 0;
+				T.ch = {};
+
+			} else {
+
+				w.pos.x = p.x; w.pos.z = p.z;
+				w.vel.set( 0, 0 );
+				w.eyeY = this.groundY( p.x, p.z ) + 1.65;
+
+			}
+
+		}
+
+		Object.assign( T, { on: true, paused: false, mode: 'walk', s, v: 0, target, last: { x: w.pos.x, z: w.pos.z }, yaw: w.yaw, pitch: w.pitch, offYaw: 0, offPitch: 0, lastYaw: w.yaw, lastPitch: w.pitch } );
+		this.pauseBtn.textContent = 'Pause';
+		this.tourBar.hidden = false;
+		document.body.classList.add( 'touring' );
+		if ( this.here >= 0 ) this.close();
+		this.moved = true;
+
+	}
+
+	// stop the tour where he stands; byHand: he walked, so say how to go on
+	tourHalt( byHand ) {
+
+		const T = this.tour;
+		if ( ! T.on ) return;
+		T.on = false;
+		T.conn = null;
+		this.walker.vel.set( 0, 0 );
+		this.tourBar.hidden = true;
+		document.body.classList.remove( 'touring' );
+		if ( T.mode === 'read' && this.here >= 0 ) this.close();
+		if ( byHand ) {
+
+			this.tourMsg.textContent = this.touch ? 'Tour paused. Tap Tour to go on from here.' : 'Tour paused. Click Tour to go on from here.';
+			this.tourMsg.hidden = false;
+			clearTimeout( this.tourMsgT );
+			this.tourMsgT = setTimeout( () => {
+
+				this.tourMsg.hidden = true;
+
+			}, 6000 );
+
+		}
+
+	}
+
+	tourPause() {
+
+		const T = this.tour;
+		if ( ! T.on ) return;
+		T.paused = ! T.paused;
+		// a paused reading keeps the time it had left
+		if ( T.mode === 'read' ) {
+
+			if ( T.paused ) T.left = T.until - performance.now();
+			else T.until = performance.now() + ( T.left || 0 );
+
+		}
+
+		this.pauseBtn.textContent = T.paused ? 'Resume' : 'Pause';
+
+	}
+
+	// Next stop: at once, one stop for every press, however slowly frames come. Walking, it goes to
+	// the stop ahead; reading at a stop, to the one after; at the last stop, to the end of the tour.
+	tourNext() {
+
+		const T = this.tour, w = this.walker;
+		if ( ! T.on ) return;
+		if ( T.paused ) this.tourPause();
+		if ( T.mode === 'read' ) {
+
+			if ( T.target + 1 >= this.stops.length ) {
+
+				this.tourOn();
+				return;
+
+			}
+
+			if ( this.here >= 0 ) this.close();
+			T.target ++;
+
+		}
+
+		T.conn = null;
+		T.mode = 'walk';
+		T.s = this.stopAt[ T.target ];
+		T.v = 0;
+		const p = this.along( this.path, T.s, T.h ), st = this.stopLook[ T.target ];
+		w.pos.x = p.x; w.pos.z = p.z;
+		w.vel.set( 0, 0 );
+		w.eyeY = this.groundY( p.x, p.z ) + 1.65;
+		T.last = p;
+		// a jump is a cut: it lands already facing the landmark
+		if ( Math.hypot( st.x - p.x, st.z - p.z ) > 0.5 ) T.yaw = Math.atan2( - ( st.x - p.x ), - ( st.z - p.z ) );
+		T.offYaw = T.offPitch = 0;
+		this.tourArrive();
+
+	}
+
+	// each frame, before the walker moves: the tour's step along the way (a few sums, no searching)
+	drive( dt ) {
+
+		const T = this.tour, w = this.walker;
+		if ( ! T.on ) return;
+		dt = Math.min( dt, 0.05 );
+		const k = w.keys;
+		// walking by hand takes over at once; looking around does not
+		if ( w.move.id !== null || [ 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown' ].some( ( c ) => k.has( c ) ) ) {
+
+			this.tourHalt( true );
+			return;
+
+		}
+
+		const now = performance.now();
+		const dy = angle( w.yaw - T.lastYaw ), dp = w.pitch - T.lastPitch;
+		if ( Math.abs( dy ) > 1e-5 || Math.abs( dp ) > 1e-5 ) {
+
+			T.offYaw += dy; T.offPitch += dp; T.lookT = now;
+
+		} else if ( now - T.lookT > EASE ) {
+
+			const e = Math.exp( - dt * 1.2 );
+			T.offYaw *= e; T.offPitch *= e;
+
+		}
+
+		let p = { x: w.pos.x, z: w.pos.z }, look = null, pitch = 0.04;
+		const st = this.stops[ T.target ], face = this.stopLook[ T.target ];
+		if ( T.paused ) {
+
+			w.vel.set( 0, 0 );
+
+		} else if ( T.mode === 'walk' ) {
+
+			let left, dir, arrived = false;
+			if ( T.conn ) {
+
+				// the short walk back to the way
+				const end = T.conn.S[ T.conn.S.length - 1 ];
+				left = end - T.cs + this.stopAt[ T.target ] - T.s;
+				T.v += ( Math.min( PACE, 0.3 + left * 0.35 ) - T.v ) * ( 1 - Math.exp( - dt * 2 ) );
+				T.cs = Math.min( end, T.cs + T.v * dt );
+				p = this.along( T.conn, T.cs, T.ch );
+				look = this.along( T.conn, Math.min( end, T.cs + AHEAD ), {} );
+				if ( T.cs >= end ) T.conn = null;
+
+			} else {
+
+				const end = this.stopAt[ T.target ];
+				left = end - T.s;
+				T.v += ( Math.min( PACE, 0.3 + left * 0.35 ) - T.v ) * ( 1 - Math.exp( - dt * 2 ) );
+				T.s = Math.min( end, T.s + T.v * dt );
+				p = this.along( this.path, T.s, T.h );
+				look = this.along( this.path, Math.min( end + 2, T.s + AHEAD ), T.ha );
+				arrived = T.s >= end - 0.02;
+
+			}
+
+			// the last meters: the look turns toward the landmark
+			if ( left < 10 && st ) {
+
+				const f = 1 - left / 10;
+				look = { x: look.x + ( face.x - look.x ) * f, z: look.z + ( face.z - look.z ) * f };
+
+			}
+
+			// the walker's own step adds the sway of walking, at the tour's speed
+			// (a jump to the next stop is not a walk: no speed carried from it)
+			dir = { x: p.x - T.last.x, z: p.z - T.last.z };
+			T.last = p;
+			w.pos.x = p.x; w.pos.z = p.z;
+			if ( Math.hypot( dir.x, dir.z ) > PACE * dt * 3 ) w.vel.set( 0, 0 );
+			else w.vel.set( dir.x / dt, dir.z / dt );
+			if ( arrived ) this.tourArrive();
+
+		} else if ( T.mode === 'read' ) {
+
+			w.vel.set( 0, 0 );
+			look = face;
+			pitch = st && st.church ? 0.2 : 0.12;
+			if ( now > T.until ) this.tourOn();
+
+		}
+
+		if ( look && Math.hypot( look.x - p.x, look.z - p.z ) > 0.5 ) {
+
+			const want = Math.atan2( - ( look.x - p.x ), - ( look.z - p.z ) );
+			T.yaw += angle( want - T.yaw ) * ( 1 - Math.exp( - dt * 1.6 ) );
+
+		}
+
+		T.pitch += ( pitch - T.pitch ) * ( 1 - Math.exp( - dt * 1.6 ) );
+		w.yaw = T.yaw + T.offYaw;
+		w.pitch = THREE.MathUtils.clamp( T.pitch + T.offPitch, - 1.35, 1.35 );
+		T.lastYaw = w.yaw; T.lastPitch = w.pitch;
+
+	}
+
+	// at a stop: face it and read its card, open in full, about a second for every three words
+	tourArrive() {
+
+		const T = this.tour, s = this.stops[ T.target ];
+		T.mode = 'read';
+		T.v = 0;
+		if ( T.target >= this.next ) this.next = T.target + 1;
+		s.closed = false;
+		this.show( T.target );
+		this.expanded = this.touched = true;
+		this.card.classList.add( 'open' );
+		const words = [ s.name, s.text, s.date ].join( ' ' ).split( /\s+/ ).filter( Boolean ).length;
+		T.until = performance.now() + Math.max( 6, words / 3 ) * 1000;
+
+	}
+
+	// reading done: close the card and walk on, or end at the last stop
+	tourOn() {
+
+		const T = this.tour;
+		if ( this.here >= 0 ) this.close();
+		if ( T.target + 1 >= this.stops.length ) {
+
+			this.tourHalt( false );
+			this.tourEndCard.hidden = false;
+			return;
+
+		}
+
+		T.target ++;
+		T.mode = 'walk';
+
+	}
+
 	// jump to a stop: stand there, facing it, with the stops before it counted as seen
 	goTo( i ) {
 
+		if ( this.tour.on ) this.tourHalt( false );
 		const s = this.stops[ i ], w = this.walker, p = s.jump || s.stand;
 		w.pos.set( p.x, 0, p.z );
 		w.vel.set( 0, 0 );
@@ -440,7 +1093,7 @@ export class Guide {
 
 			if ( near >= this.next ) this.next = near + 1;
 			// an open card is never swapped for another: it closes first (X, steps, time or leaving)
-			if ( this.here < 0 && ! this.stops[ near ].closed ) this.show( near );
+			if ( this.here < 0 && ! this.stops[ near ].closed && ! this.tour.on ) this.show( near );
 
 		}
 
@@ -478,7 +1131,7 @@ export class Guide {
 
 		// the compass: north, and the way to the next stop
 		this.needle.style.transform = `rotate(${w.yaw.toFixed( 3 )}rad)`;
-		const t = this.stops[ this.next ];
+		const t = this.stops[ this.tour.on ? this.tour.target : this.next ];
 		if ( t ) {
 
 			const dx = t.x - w.pos.x, dz = t.z - w.pos.z;
@@ -486,7 +1139,7 @@ export class Guide {
 			const a = Math.atan2( dx * rx + dz * rz, dx * fx + dz * fz );
 			this.arrow.style.transform = `rotate(${a.toFixed( 3 )}rad)`;
 			this.arrow.hidden = false;
-			const text = `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
+			const text = this.tour.on ? `Tour: next, ${t.name}` : `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
 			if ( this.toText.textContent !== text ) this.toText.textContent = text;
 
 		} else {

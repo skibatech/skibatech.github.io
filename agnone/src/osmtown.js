@@ -19,6 +19,7 @@ import { Builder } from './builder.js';
 import { mulberry32, smoothstep, lerp, clamp, fbm } from './util.js';
 import { OBSTACLES, inLocal, setPlan } from './layout.js';
 import { C, M, mul, box, extrude, archPath, rectPath, house, randomHouseStyle, tower, lantern, barrel, pot, crate, cart, woodBench, SPOTS } from './town.js';
+import { foundry } from './foundry.js';
 
 export const YEAR = 1870;
 const NO_SHADOW = new Set( [ 'glass', 'water', 'grime', 'ivy' ] );
@@ -206,7 +207,7 @@ function styleFor( rng ) {
 
 const STONE_TRIM = C( '#e6dccb' );
 
-function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false ) {
+function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false, wide = null ) {
 
 	const W = Math.hypot( b.x - a.x, b.z - a.z );
 	if ( W < 1.2 ) return;
@@ -222,13 +223,16 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false 
 	const nb = Math.max( 0, Math.floor( ( W - 0.7 ) / ( st.bay || 2.5 ) ) );
 	const bayW = nb ? W / nb : W;
 	const open = [];
+	// a wide arched way in on the ground floor (the foundry's door): its own opening, no leaf
+	if ( wide ) open.push( { kind: 'gate', x0: wide.x0, x1: wide.x1, y0: wide.y0, y1: wide.y1, arch: true } );
 	const doorBay = nb ? Math.floor( rng() * nb ) : - 1;
 	for ( let k = 0; k < nb; k ++ ) {
 
 		const cx = bayW * ( k + 0.5 );
 		const gk = Math.min( g( cx - 0.6 ), g( cx + 0.6 ) );
+		const byWide = wide && cx + 1.0 > wide.x0 - 0.4 && cx - 1.0 < wide.x1 + 0.4;
 		// ground floor: a door, a shop arch or a small barred window, only where the ground is near
-		if ( gRef - gk < 1.4 && top - gk > 4.5 ) {
+		if ( ! byWide && gRef - gk < 1.4 && top - gk > 4.5 ) {
 
 			const r = rng();
 			// on the square and the corso most ground floors are shops (wooden doors), as the pack's trades
@@ -276,7 +280,7 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false 
 
 		const x0 = ( i / steps ) * W, x1 = ( ( i + 1 ) / steps ) * W;
 		const gy = Math.max( g( x0 ), g( x1 ) );
-		const cuts = open.some( ( op ) => op.kind === 'door' && op.x1 > x0 && op.x0 < x1 );
+		const cuts = open.some( ( op ) => ( op.kind === 'door' || op.kind === 'gate' ) && op.x1 > x0 && op.x0 < x1 );
 		if ( ! cuts ) B.add( box( x1 - x0, gy + 0.6 - base, 0.06 ), 'stoneB', L( M( ( x0 + x1 ) / 2, ( gy + 0.6 + base ) / 2, 0.03 ) ), STONE_TRIM );
 
 	}
@@ -306,6 +310,8 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false 
 
 	for ( const op of open ) {
 
+		// the wide arch is open: its stone ring and what lies behind are built with the foundry
+		if ( op.kind === 'gate' ) continue;
 		const w = op.x1 - op.x0, h = op.y1 - op.y0, mx = ( op.x0 + op.x1 ) / 2;
 		if ( op.kind === 'door' ) {
 
@@ -638,7 +644,7 @@ class Tiled {
 
 // step( stage, fraction ) is awaited between pieces of work, so the page can paint its progress
 // and never blocks for long. draw sets the draw and shadow distances (see cull).
-export async function buildOsmTown( materials, plan, { step = async () => {}, draw = {} } = {} ) {
+export async function buildOsmTown( materials, plan, { step = async () => {}, draw = {}, laneDetail = false } = {} ) {
 
 	const DRAW = { base: 280, detail: 120, castBase: 150, castDetail: 70, ...draw };
 
@@ -652,11 +658,31 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 	const { buildings, streets } = plan;
 
 	// the walk: route streets, used to decide where facades get full detail
-	const route = streets.filter( ( s ) => /Vittorio Emanuele|Plebiscito|Sabelli|Pietro Micca/.test( s.name ) );
+	// (and the lanes the walk takes from the square up to San Marco and down through the Ripa to the foundry)
+	const LANES = /Garibaldi|Largo Barbieri|Via F\. Marinelli|Via Alfieri|Salita Martisciano|Salita San Felice|Vico Mancinelli|Via Poerio|Via San Marco|Vico Porta Berardinelli|Via Montebello|Via Baldassarre Labanca/;
+	const route = streets.filter( ( s ) => /Vittorio Emanuele|Plebiscito|Sabelli|Pietro Micca/.test( s.name ) || LANES.test( s.name ) );
 	const routeDist = ( x, z ) => {
 
 		let d = Infinity;
 		for ( const s of route ) d = Math.min( d, polyDist( x, z, s.pts ) );
+		return d;
+
+	};
+	// how near the walk a front is, for church fronts and gap filling: the corso and the square only.
+	// For detail, High adds the fronts right on the lanes; Phone and Lite keep the lanes plainer,
+	// which holds the phone's memory where it was.
+	const ripa = ( s ) => LANES.test( s.name );
+	const corsoDist = ( x, z ) => {
+
+		let d = Infinity;
+		for ( const s of route ) if ( ! ripa( s ) ) d = Math.min( d, polyDist( x, z, s.pts ) );
+		return d;
+
+	};
+	const detailDist = ! laneDetail ? corsoDist : ( x, z ) => {
+
+		let d = corsoDist( x, z );
+		for ( const s of route ) if ( ripa( s ) ) d = Math.min( d, polyDist( x, z, s.pts ) + 25 );
 		return d;
 
 	};
@@ -690,7 +716,7 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 			let open = 0;
 			for ( const d of [ 3, 6, 10, 15 ] ) if ( ! inBuilding( mx + n.x * d, mz + n.z * d ) ) open ++;
 			// a church front is usually a short end, toward the street it is entered from
-			let score = open * 10 - Math.abs( len - 14 ) * 0.6 - routeDist( mx, mz ) * 0.4;
+			let score = open * 10 - Math.abs( len - 14 ) * 0.6 - corsoDist( mx, mz ) * 0.4;
 			// where the sources name the square a front opens on, face it
 			if ( toward ) {
 
@@ -750,6 +776,40 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 	const isFrontEdge = ( a, c ) => [ ...fronts ].some( ( f ) => f.a === a && f.c === c );
 
 
+	// the bell foundry's house: the front on Largo Barbieri of the block between Via F. Marinelli and
+	// Corso Garibaldi, beside Sant'Amico (likely; the block and door are guessed)
+	const FOUNDRY_HINT = { x: - 117, z: 234 };
+	let works = null, worksEdge = null;
+	{
+
+		let bd = 6;
+		for ( const b of buildings ) for ( let i = 0; i < b.pts.length; i ++ ) {
+
+			const a = b.pts[ i ], c = b.pts[ ( i + 1 ) % b.pts.length ];
+			const len = Math.hypot( c.x - a.x, c.z - a.z );
+			const dd = Math.hypot( ( a.x + c.x ) / 2 - FOUNDRY_HINT.x, ( a.z + c.z ) / 2 - FOUNDRY_HINT.z );
+			if ( len > 16 && dd < bd && ! b.tags.amenity ) {
+
+				bd = dd; works = b; worksEdge = i;
+
+			}
+
+		}
+
+	}
+
+	let foundryOut = null;
+	// the workshop floor, level with the ground at the middle of that front
+	let worksFy = - Infinity;
+	if ( works ) {
+
+		const a = works.pts[ worksEdge ], c = works.pts[ ( worksEdge + 1 ) % works.pts.length ];
+		const len = Math.hypot( c.x - a.x, c.z - a.z );
+		const n = { x: ( c.z - a.z ) / len, z: - ( c.x - a.x ) / len };
+		worksFy = heightAt( ( a.x + c.x ) / 2 + n.x * 0.8, ( a.z + c.z ) / 2 + n.z * 0.8 ) + 0.05;
+
+	}
+
 	let bi = 0;
 	for ( const b of buildings ) {
 
@@ -768,7 +828,7 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 		const isChurch = b.tags.amenity === 'place_of_worship' || /Chiesa|Maiella/.test( b.name );
 		const isGate = !! b.tags.historic;
 		const base = gMin - 2;
-		const near = routeDist( b.box.x0 * 0.5 + b.box.x1 * 0.5, b.box.z0 * 0.5 + b.box.z1 * 0.5 ) < 90;
+		const near = detailDist( b.box.x0 * 0.5 + b.box.x1 * 0.5, b.box.z0 * 0.5 + b.box.z1 * 0.5 ) < 90;
 		const thick = ( 2 * b.area ) / perim; // about the half-width of the block
 		if ( isChurch || isGate ) {
 
@@ -797,7 +857,8 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 
 		// The block's low core: two floors over its lowest ground, roofed inside its outline. Every
 		// frontage on it is cut into separate houses 5 to 9 m wide that rise from it on their own.
-		const low = gMin + 0.6 + 3.7 + 3.0;
+		// (on the founders' block, above the workshop's ceiling, which stands on the high side of a slope)
+		const low = Math.max( gMin + 0.6 + 3.7 + 3.0, b === works ? worksFy + 4.2 : - Infinity );
 		const D = clamp( thick * 0.9, 3, 8 );
 		for ( let i = 0; i < pts.length; i ++ ) {
 
@@ -808,10 +869,17 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 			// cut points: houses 5 to 9 m wide
 			const cuts = [ 0 ];
 			let prevFloors = 0;
-			while ( len - cuts[ cuts.length - 1 ] > 14 ) cuts.push( cuts[ cuts.length - 1 ] + 5 + rng() * 4 );
-			// the remainder (5 to 14 m) stays one house, or two halves when over 9 m
-			const rem = len - cuts[ cuts.length - 1 ];
-			if ( rem > 9 ) cuts.push( cuts[ cuts.length - 1 ] + rem / 2 );
+			const isWorks = b === works && i === worksEdge;
+			if ( isWorks ) cuts.push( len / 2 - 6, len / 2 + 6 );
+			else {
+
+				while ( len - cuts[ cuts.length - 1 ] > 14 ) cuts.push( cuts[ cuts.length - 1 ] + 5 + rng() * 4 );
+				// the remainder (5 to 14 m) stays one house, or two halves when over 9 m
+				const rem = len - cuts[ cuts.length - 1 ];
+				if ( rem > 9 ) cuts.push( cuts[ cuts.length - 1 ] + rem / 2 );
+
+			}
+
 			cuts.push( len );
 			for ( let k = 0; k < cuts.length - 1; k ++ ) {
 
@@ -823,6 +891,8 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 				// a wall shared with the next outline is hidden: skip it
 				if ( inBuilding( pmx + n.x * 1.0, pmz + n.z * 1.0 ) ) continue;
 				const st = styleFor( rng );
+				const founders = isWorks && k === 1;
+				if ( founders ) Object.assign( st, { wall: 'plasterB', plaster: true, tint: C( '#eadfc8' ) } );
 				const gfn = ( t ) => heightAt( lerp( p0.x, p1.x, t ) + n.x * 0.8, lerp( p0.z, p1.z, t ) + n.z * 0.8 );
 				const gTop = Math.max( gfn( 0 ), gfn( 0.5 ), gfn( 1 ) );
 				// 2 to 4 floors, varied, with b's mapped levels as a hint where OSM has them
@@ -831,11 +901,22 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 				let floors = tagged ? clamp( tagged + ( r < 0.3 ? - 1 : r > 0.75 ? 1 : 0 ), 2, 5 ) : r < 0.25 ? 2 : r < 0.72 ? 3 : 4;
 				// next-door houses differ by at most one floor, so the roofline steps rather than jumps
 				if ( prevFloors ) floors = clamp( floors, prevFloors - 1, prevFloors + 1 );
+				// the founders' house: tall, four floors, the family above the works
+				if ( founders ) floors = 4;
 				prevFloors = floors;
 				const top = Math.max( low + 0.4, gTop + 0.6 + 3.7 + ( floors - 1 ) * st.FH + 0.3 );
-				const dist = routeDist( pmx, pmz );
-				const detail = near && dist < 30 ? 2 : 1;
-				facade( B, p0, p1, n, base, top, gfn, st, rng, detail, dist < 9 );
+				const dist = detailDist( pmx, pmz );
+				const detail = founders || ( near && dist < 30 ) ? 2 : 1;
+				let arch = null;
+				if ( founders ) {
+
+					const W = Math.hypot( p1.x - p0.x, p1.z - p0.z );
+					foundryOut = foundry( B, { a: p0, R: { x: ( p1.x - p0.x ) / W, z: ( p1.z - p0.z ) / W }, n, W, fy: worksFy, top, inBuilding, heightAt } );
+					arch = foundryOut.arch;
+
+				}
+
+				facade( B, p0, p1, n, base, top, gfn, st, rng, detail, dist < 9, arch );
 				// the house stays inside its block: at a narrow point or a jog a full-depth house would push
 				// its back wall and roof out over the next street, where they float above the far side
 				let Dh = D;
@@ -873,6 +954,8 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 	placeFront( emidioFront, 'emidio' );
 	await step( 'The church fronts', 0.6 );
 	placeFront( marcoFront, 'marco', { w: 6.4, onion: true } );
+	// the founders' cart at their door
+	if ( foundryOut ) cart( B, foundryOut.cart.x, foundryOut.cart.z, foundryOut.cart.ry );
 
 	// ---- streets: sett paving ribbons over the plain ground ----
 	let si = 0;
@@ -1020,7 +1103,9 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 
 	};
 
-	for ( const s of route ) {
+	// only along the corso and its squares: down in the Ripa the open ground is real (Largo Barbieri
+	// before the foundry, the front of Sant'Amico) and stays open
+	for ( const s of route.filter( ( r ) => ! ripa( r ) ) ) {
 
 		for ( let i = 0; i < s.pts.length - 1; i ++ ) {
 
@@ -1243,9 +1328,12 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 		group,
 		heightAt,
 		emidioFront, marcoFront, square: sqc, gate: sab, gateDir,
-		groundY: ( x, z ) => heightAt( x, z ),
+		foundryFront: foundryOut ? foundryOut.front : null,
+		// inside the foundry's workshop the floor is level with its door
+		groundY: ( x, z ) => ( foundryOut && foundryOut.room.has( x, z ) ? foundryOut.room.floor : heightAt( x, z ) ),
 		walkable: ( x, z ) => {
 
+			if ( foundryOut && foundryOut.room.has( x, z ) ) return foundryOut.room.open( x, z );
 			if ( ! onGround( x, z ) ) return false;
 			if ( inBuilding( x, z ) ) return false;
 			for ( const g of guessedBoxes ) {

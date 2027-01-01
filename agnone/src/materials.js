@@ -28,6 +28,8 @@ export const PLAIN = {
 	glass: { tile: 1, color: '#8d979f', roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5, emissive: '#120d08' },
 	water: { tile: 1, color: '#1d2b2a', roughness: 0.04, metalness: 0.0, envMapIntensity: 1.5 },
 	bronze: { tile: 1, color: '#8a6038', roughness: 0.38, metalness: 1.0 },
+	// the glow in the foundry's furnace mouth
+	ember: { tile: 1, color: '#1a0a04', roughness: 1.0, metalness: 0.0, emissive: '#ff6a24' },
 	cloth: { tile: 1, color: '#ffffff', roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide },
 	terracotta: { tile: 1, color: '#b8643c', roughness: 0.92, metalness: 0.0 },
 	leaves: { tile: 1, localUV: true, foliage: 'leaves' },

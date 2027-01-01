@@ -12,6 +12,7 @@
 	#loading .bar i { display: block; height: 100%; width: 0; background: #e8b76a; }
 	#loading .pct { margin-top: 12px; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.6; }
 	#loading .lite { margin-top: 16px; font: inherit; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: inherit; background: none; border: 1px solid rgba(243,231,210,0.5); padding: 8px 20px; }
+	#loading .note { margin-top: 14px; max-width: min(520px, 86vw); text-align: center; font-size: 14px; line-height: 1.5; font-style: italic; opacity: 0.85; }
 	#loading .err { margin-top: 14px; max-width: min(520px, 86vw); text-align: center; font-size: 14px; line-height: 1.5; color: #f3c9a0; }
 	#intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
 		background: radial-gradient(ellipse at center, rgba(18,12,8,0.15) 0%, rgba(18,12,8,0.7) 100%); z-index: 4; cursor: pointer; text-align: center; }
@@ -93,6 +94,19 @@
 	#stops button { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; color: inherit; background: none; border: 0; border-top: 1px solid rgba(243,231,210,0.15); padding: 11px 4px; }
 	#stops .close { margin-top: 10px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.7; }
 	body.touch #hud #fps { display: none; }
+	/* the tour: the choice on the intro, its bar of controls, its line and its end */
+	#intro .gos { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+	#intro .go.tour { border-color: #e8b76a; color: #ffe2ac; }
+	#tourbar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 54px); z-index: 4; display: flex; gap: 8px; }
+	#tourbar button, #tourend button { white-space: nowrap; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: inherit; min-height: 44px; min-width: 44px; padding: 0 14px;
+		background: rgba(20,14,10,0.6); border: 1px solid rgba(243,231,210,0.45); }
+	body.touch #tourbar { top: auto; bottom: calc(max(0px, env(safe-area-inset-bottom)) + 248px); }
+	body.touch.touring #poicard { max-height: max(100px, calc(100% - max(10px, env(safe-area-inset-top)) - 54px - 310px)); }
+	#tourmsg { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 60px); z-index: 4; pointer-events: none; white-space: nowrap;
+		background: rgba(20,14,10,0.7); padding: 8px 16px; font-size: 14px; letter-spacing: 0.04em; }
+	#tourend { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 6; text-align: center; background: rgba(22,15,10,0.94); border: 1px solid rgba(243,231,210,0.35); padding: 20px 22px; }
+	#tourend .title { font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px; color: #ffe2ac; }
+	#tourend .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 	/* narrow screens: the map credit sits above the buttons, and the stop card above both */
 	@media (max-width: 640px) {
 		#hud { gap: 8px; }

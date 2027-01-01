@@ -43,18 +43,83 @@ import { setTerrainNear } from './terrain.js';
 
 // ---- quality ----
 const params = new URLSearchParams( location.search );
-const touch = matchMedia( '(pointer: coarse)' ).matches || params.has( 'phone' );
-let saved = null;
-try {
+// (an iPad with a trackpad reports a fine pointer and calls itself a Mac, but it has touch points)
+const touch = matchMedia( '(pointer: coarse)' ).matches || params.has( 'phone' ) ||
+	( navigator.maxTouchPoints > 1 && /Mac|iP(ad|hone|od)/.test( navigator.platform || '' ) );
+// storage that may be missing (private mode): nothing saved, nothing read
+const store = {
+	get: ( k ) => {
 
-	saved = localStorage.getItem( 'agnone.quality' );
+		try {
 
-} catch ( e ) { /* private mode: no saved choice */ }
+			return localStorage.getItem( k );
 
-// only the known settings count: anything else saved falls back to the default
+		} catch ( e ) {
+
+			return null;
+
+		}
+
+	},
+	set: ( k, v ) => {
+
+		try {
+
+			localStorage.setItem( k, v );
+
+		} catch ( e ) { /* not saved */ }
+
+	},
+	drop: ( k ) => {
+
+		try {
+
+			localStorage.removeItem( k );
+
+		} catch ( e ) { /* nothing to drop */ }
+
+	},
+};
+
+// only the known settings count: anything else saved falls back to the default.
+// On a touch screen High is never used: it crashes phones. A saved High there is rewritten as Phone.
 const QNAMES = [ 'high', 'low', 'lite' ];
+const QCYCLE = touch ? [ 'low', 'lite' ] : QNAMES;
+let saved = store.get( 'agnone.quality' );
 if ( ! QNAMES.includes( saved ) ) saved = null;
-const qName = QNAMES.includes( params.get( 'q' ) ) ? params.get( 'q' ) : ( saved || ( touch ? 'low' : 'high' ) );
+if ( touch && saved === 'high' ) store.set( 'agnone.quality', saved = 'low' );
+const asked = QNAMES.includes( params.get( 'q' ) ) ? params.get( 'q' ) : null;
+let qName = asked || saved || ( touch ? 'low' : 'high' );
+if ( touch && qName === 'high' ) qName = 'low';
+// the crash guard: the flag is set while a load runs and cleared once it has drawn for a few
+// seconds. Found still set for the same setting, the last load died: one level lighter, saved.
+const LOADING = 'agnone.loading';
+let droppedLevel = false;
+if ( store.get( LOADING ) === qName && qName !== 'lite' ) {
+
+	qName = qName === 'high' ? 'low' : 'lite';
+	store.set( 'agnone.quality', qName );
+	droppedLevel = true;
+
+}
+
+// an address that asked for something else is cleaned, so a reload can't go back to it
+if ( asked && asked !== qName ) {
+
+	const u = new URL( location.href );
+	u.searchParams.delete( 'q' );
+	history.replaceState( null, '', u.toString() );
+
+}
+
+if ( ! params.get( 'shot' ) ) {
+
+	store.set( LOADING, qName );
+	// leaving or reloading on purpose is not a crash: a normal unload clears the flag, a page whose
+	// process died never gets here
+	addEventListener( 'pagehide', () => store.drop( LOADING ) );
+
+}
 const QUALITY = {
 	high: { name: 'high', pixelRatio: Math.min( devicePixelRatio, 1.5 ) * 0.8, texMax: 0, anisotropy: 8, shadowSize: 2048, shadowSpan: 46, aa: 'smaa', bloomScale: 0.5 },
 	// Phone: 1K textures, a 1K sky, a 512 shadow map and a shorter draw distance (memory)
@@ -77,6 +142,14 @@ const errLine = document.createElement( 'div' );
 errLine.className = 'err';
 errLine.hidden = true;
 document.getElementById( 'loading' ).appendChild( errLine );
+if ( droppedLevel ) {
+
+	const note = document.createElement( 'div' );
+	note.className = 'note';
+	note.textContent = 'The last try did not finish, so this is the lighter setting.';
+	document.getElementById( 'loading' ).appendChild( note );
+
+}
 let stage = 'Loading', failed = false;
 const STAGES = [];
 function progress( name, f ) {
@@ -100,19 +173,13 @@ function fail( text ) {
 	pct.textContent = `Stopped at: ${stage}`;
 	errLine.textContent = text;
 	errLine.hidden = false;
-	// the way out: one tap to the lightest setting
+	// the way out: one tap to the lightest setting (saved only once it has loaded)
 	if ( QUALITY.name !== 'lite' ) {
 
 		const b = document.createElement( 'button' );
 		b.className = 'lite';
 		b.textContent = 'Try Lite';
 		b.addEventListener( 'click', () => {
-
-			try {
-
-				localStorage.setItem( 'agnone.quality', 'lite' );
-
-			} catch ( err ) { /* not saved */ }
 
 			const u = new URL( location.href );
 			u.searchParams.set( 'q', 'lite' );
@@ -518,7 +585,7 @@ async function start() {
 
 		setHeights( heights );
 		await pause( 'Building the houses', 0.04 );
-		osm = await buildOsmTown( materials, plan, { step: ( n, f ) => step( n, 0.04 + 0.76 * f ), draw: QUALITY.draw } );
+		osm = await buildOsmTown( materials, plan, { step: ( n, f ) => step( n, 0.04 + 0.76 * f ), draw: QUALITY.draw, laneDetail: QUALITY.name === 'high' } );
 		setPlan( osm );
 		if ( heights ) {
 
@@ -640,14 +707,9 @@ async function start() {
 	qb.addEventListener( 'click', ( e ) => {
 
 		e.stopPropagation();
-		// High, then Phone, then Lite, then back to High
-		const next = QNAMES[ ( QNAMES.indexOf( QUALITY.name ) + 1 ) % QNAMES.length ];
-		try {
-
-			localStorage.setItem( 'agnone.quality', next );
-
-		} catch ( err ) { /* not saved */ }
-
+		// High, then Phone, then Lite, then back to High (on a touch screen only Phone and Lite).
+		// The choice rides in the address; it is saved only once it has loaded without a crash.
+		const next = QCYCLE[ ( QCYCLE.indexOf( QUALITY.name ) + 1 ) % QCYCLE.length ];
 		const u = new URL( location.href );
 		u.searchParams.set( 'q', next );
 		location.replace( u.toString() );
@@ -719,13 +781,17 @@ async function start() {
 	}
 
 	if ( guide && ! SHOT ) guide.mount();
-	const begin = () => {
+	// Begin, or Take the tour
+	const begin = ( e ) => {
 
 		intro.hidden = true;
 		walker.enabled = true;
 		if ( ! touch ) walker.lock.lock();
+		if ( guide && e && e.target instanceof Element && e.target.closest( '.tour' ) ) guide.tourGo();
 
 	};
+	const tourChoice = intro.querySelector( '.go.tour' );
+	if ( tourChoice ) tourChoice.hidden = ! guide;
 
 	if ( ! SHOT ) {
 
@@ -735,7 +801,7 @@ async function start() {
 		intro.addEventListener( 'touchend', ( e ) => {
 
 			e.preventDefault();
-			begin();
+			begin( e );
 
 		} );
 		canvas.addEventListener( 'click', () => {
@@ -865,6 +931,7 @@ async function start() {
 
 		timer.update();
 		const dt = timer.getDelta();
+		if ( guide && ! SHOT ) guide.drive( dt );
 		if ( ! SHOT ) walker.update( dt );
 		if ( guide && ! SHOT ) guide.update();
 		placeShadow();
@@ -932,6 +999,14 @@ async function start() {
 	if ( ! SHOT ) intro.hidden = false;
 	loaded = true;
 	window.__agnone.ready = true;
+	// loaded and drawing: a few seconds of frames later this setting counts as safe, and is saved
+	if ( ! SHOT ) setTimeout( () => {
+
+		if ( failed ) return;
+		store.set( 'agnone.quality', QUALITY.name );
+		store.drop( LOADING );
+
+	}, 4000 );
 	if ( params.has( 'debug' ) ) {
 
 		const t0 = performance.now();

@@ -1,5 +1,5 @@
 {
-  "about": "The stops of the walk, in walking order. All text is shown as plain text. 'at' is a place the town builder knows (gate, emidio, square, marco) or [x, z] in meters from Piazza Plebiscito, x east, z south. 'tag' is left empty for the default. Correct the facts here without touching code.",
+  "about": "The stops of the walk, in walking order. All text is shown as plain text. 'at' is a place the town builder knows (gate, emidio, square, squareEdge, marco, foundry) or [x, z] in meters from Piazza Plebiscito, x east, z south. 'tag' is left empty for the default. Correct the facts here without touching code.",
   "intro": [
     "Agnone, Molise, about 1870.",
     "You are outside Porta Maggiore.",
@@ -76,6 +76,16 @@
       "date": "1000s or 1144. The front was repaired after the earthquake of 1805.",
       "place": "Placed from the map, front guessed",
       "tag": ""
+    },
+    {
+      "id": "foundry",
+      "name": "Palazzo Marinelli, the bell foundry",
+      "at": "foundry",
+      "lift": 14,
+      "text": "The bell founders' house. The family lived above and the bells were made below, on the ground floor or in the cellars, until a fire on the night of March 12, 1950 moved the works to the edge of town. Several families of bell makers worked in Agnone, but the Marinelli foundry is the only one that has survived.",
+      "date": "Bells cast in Agnone by the family through the 1800s, among them a set of ten that won a gold medal in London in 1862.",
+      "place": "Proven: old town, family house · Likely: this block, the workshop shown · Guessed: the door, the room inside",
+      "tag": "From the foundry's own history and news reports"
     }
   ]
 }
