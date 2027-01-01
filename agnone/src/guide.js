@@ -6,6 +6,10 @@ import * as THREE from 'three';
 
 const NEAR = 12; // a stop's card opens within this many meters
 const AWAY = 16; // and closes past this many
+const WALKED = 3; // it closes by itself after this many meters walked since it opened
+const IDLE = 8000; // or after this long, if still collapsed and untouched (touch screens)
+const REARM = 20; // once closed, it opens again only after leaving beyond this many meters
+const THUMBS = 240; // touch screens: the bottom this many pixels hold the two thumb rings
 
 // ---- data: only well-formed entries count ----
 const str = ( v, max = 400 ) => ( typeof v === 'string' ? v.slice( 0, max ) : '' );
@@ -187,6 +191,9 @@ export class Guide {
 		this.touch = touch;
 		this.next = 0; // the next stop, in walking order
 		this.here = - 1; // the stop whose card is open
+		this.opened = { x: 0, z: 0, t: 0 }; // where and when it opened
+		this.expanded = false; // touch screens: the full text is showing
+		this.touched = false; // touch screens: the card was tapped
 		this.way = [];
 		this.moved = false;
 		const q = osm.square;
@@ -296,13 +303,37 @@ export class Guide {
 		this.arrow.textContent = '\u2191';
 		this.toText = el( 'span', 'what', to );
 
-		// the card for the stop at hand
+		// the card for the stop at hand: on touch screens a slim strip under the compass that a
+		// tap opens to the full text; on a computer the full card at the bottom. Both have an X.
 		this.card = el( 'div', '', body );
 		this.card.id = 'poicard';
 		this.cardName = el( 'div', 'name', this.card );
 		this.cardText = el( 'div', 'text', this.card );
 		this.cardDate = el( 'div', 'date', this.card );
 		this.cardTag = el( 'div', 'tagline', this.card );
+		const x = el( 'button', 'x', this.card );
+		x.type = 'button';
+		x.textContent = '\u00d7';
+		x.setAttribute( 'aria-label', 'Close' );
+		x.addEventListener( 'click', ( e ) => {
+
+			e.stopPropagation();
+			this.close( true );
+
+		} );
+		this.card.addEventListener( 'click', () => {
+
+			if ( ! this.touch || this.here < 0 ) return;
+			this.touched = true;
+			this.expanded = ! this.expanded;
+			this.card.classList.toggle( 'open', this.expanded );
+
+		} );
+		addEventListener( 'keydown', ( e ) => {
+
+			if ( e.code === 'Escape' && this.here >= 0 ) this.close( true );
+
+		} );
 
 		// how to move, until the first real step
 		this.hint = el( 'div', '', body );
@@ -377,6 +408,9 @@ export class Guide {
 		w.pitch = s.church ? 0.2 : 0.12;
 		this.next = i;
 		this.moved = true;
+		// picked from Stops: its card opens, even if it was closed before
+		s.closed = false;
+		this.show( i );
 
 	}
 
@@ -384,7 +418,7 @@ export class Guide {
 
 		const w = this.walker, cam = this.camera;
 		if ( ! this.moved && Math.hypot( w.pos.x - this.start.x, w.pos.z - this.start.z ) > 1.5 ) this.moved = true;
-		this.hint.classList.toggle( 'gone', this.moved );
+		this.hint.classList.toggle( 'gone', this.moved || this.here >= 0 );
 		document.body.classList.toggle( 'moved', this.moved );
 
 		// arriving: the stop's card opens, and the next stop is the one after it
@@ -398,15 +432,27 @@ export class Guide {
 
 			}
 
+			// a closed card opens again only after leaving and coming back
+			if ( s.closed && d > Math.max( REARM, s.near + AWAY - NEAR ) ) s.closed = false;
+
 		} );
 		if ( near >= 0 && nd < this.stops[ near ].near ) {
 
 			if ( near >= this.next ) this.next = near + 1;
-			if ( this.here !== near ) this.show( near );
+			// an open card is never swapped for another: it closes first (X, steps, time or leaving)
+			if ( this.here < 0 && ! this.stops[ near ].closed ) this.show( near );
 
-		} else if ( this.here >= 0 && Math.hypot( this.stops[ this.here ].x - w.pos.x, this.stops[ this.here ].z - w.pos.z ) > this.stops[ this.here ].near + AWAY - NEAR ) {
+		}
 
-			this.show( - 1 );
+		// the open card closes by itself: after a few steps, when left behind, or, still
+		// collapsed and untouched on a touch screen, after a few seconds
+		if ( this.here >= 0 ) {
+
+			const s = this.stops[ this.here ];
+			const walked = Math.hypot( w.pos.x - this.opened.x, w.pos.z - this.opened.z );
+			const away = Math.hypot( s.x - w.pos.x, s.z - w.pos.z ) > s.near + AWAY - NEAR;
+			const idle = this.touch && ! this.expanded && ! this.touched && performance.now() - this.opened.t > IDLE;
+			if ( walked > WALKED || away || idle ) this.close();
 
 		}
 
@@ -419,10 +465,12 @@ export class Guide {
 			const d = Math.hypot( s.x - w.pos.x, s.z - w.pos.z );
 			// the next stop shows from anywhere; others when near, and seen ones only close by
 			const far = i === this.next ? 900 : ( i < this.next ? 40 : 120 );
-			const on = v.z < 1 && v.z > - 1 && Math.abs( v.x ) < 1.1 && Math.abs( v.y ) < 1.1 && d < far && d > 3;
+			const sy = ( 1 - v.y ) / 2 * innerHeight;
+			// on touch screens no name floats down into the thumb zones
+			const on = v.z < 1 && v.z > - 1 && Math.abs( v.x ) < 1.1 && Math.abs( v.y ) < 1.1 && d < far && d > 3 && ! ( this.touch && sy > innerHeight - THUMBS );
 			s.label.hidden = ! on;
 			if ( ! on ) continue;
-			s.label.style.transform = `translate(-50%, -100%) translate(${( ( v.x + 1 ) / 2 * innerWidth ).toFixed( 1 )}px, ${( ( 1 - v.y ) / 2 * innerHeight ).toFixed( 1 )}px)`;
+			s.label.style.transform = `translate(-50%, -100%) translate(${( ( v.x + 1 ) / 2 * innerWidth ).toFixed( 1 )}px, ${sy.toFixed( 1 )}px)`;
 			s.label.classList.toggle( 'next', i === this.next );
 			s.label.classList.toggle( 'seen', i < this.next && i !== this.here );
 
@@ -450,17 +498,35 @@ export class Guide {
 
 	}
 
-	show( i ) {
+	// close the open card; it stays closed until the walker has left and come back. Closed by
+	// hand (X or Esc), every other stop in reach stays closed too, so no card pops up in its place.
+	close( byHand = false ) {
 
-		this.here = i;
-		const s = this.stops[ i ];
-		if ( ! s ) {
+		const s = this.stops[ this.here ];
+		if ( s ) s.closed = true;
+		if ( byHand ) {
 
-			this.card.classList.remove( 'up' );
-			return;
+			const w = this.walker;
+			for ( const o of this.stops ) if ( Math.hypot( o.x - w.pos.x, o.z - w.pos.z ) < o.near ) o.closed = true;
 
 		}
 
+		this.here = - 1;
+		this.expanded = false;
+		this.card.classList.remove( 'up', 'open' );
+
+	}
+
+	show( i ) {
+
+		const s = this.stops[ i ];
+		if ( ! s ) return;
+		this.here = i;
+		const w = this.walker;
+		this.opened = { x: w.pos.x, z: w.pos.z, t: performance.now() };
+		this.expanded = false;
+		this.touched = false;
+		this.card.classList.remove( 'open' );
 		this.cardName.textContent = s.name;
 		this.cardText.textContent = s.text;
 		this.cardDate.textContent = s.date;

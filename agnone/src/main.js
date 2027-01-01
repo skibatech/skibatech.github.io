@@ -656,8 +656,13 @@ async function start() {
 	const guessed = document.getElementById( 'guessed' );
 	if ( osm ) {
 
-		// ODbL: the attribution stays on screen, and the full notes are one key or tap away
-		guessed.textContent = heights ? `© OpenStreetMap contributors · heights: Terrain Tiles · about ${YEAR} · houses guessed` : `© OpenStreetMap contributors · about ${YEAR} · heights and houses guessed`;
+		// ODbL: the attribution stays on screen, and the full notes are one key or tap away.
+		// Narrow screens keep only the OpenStreetMap credit; the rest is in the map card.
+		guessed.textContent = '© OpenStreetMap contributors';
+		const more = document.createElement( 'span' );
+		more.className = 'more';
+		more.textContent = heights ? ` · heights: Terrain Tiles · about ${YEAR} · houses guessed` : ` · about ${YEAR} · heights and houses guessed`;
+		guessed.appendChild( more );
 		guessed.hidden = false;
 		const card = document.getElementById( 'mapcard' ), btn = document.getElementById( 'mapbtn' );
 		btn.hidden = false;
