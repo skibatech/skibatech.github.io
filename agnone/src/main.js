@@ -34,6 +34,7 @@ import { buildClouds, Smoke } from './sky.js';
 import { buildTown, SPOTS } from './town.js';
 import { buildTerrain } from './terrain.js';
 import { Walker } from './controls.js';
+import { Guide, readGuide } from './guide.js';
 import { groundY, walkable, streetAt, STREET, LAYOUT_GUESSED, setPlan } from './layout.js';
 import { loadPlan } from './osm.js';
 import { buildOsmTown, heightAt, setHeights, realHeight, YEAR } from './osmtown.js';
@@ -51,14 +52,136 @@ try {
 } catch ( e ) { /* private mode: no saved choice */ }
 
 // only the known settings count: anything else saved falls back to the default
-const QNAMES = [ 'high', 'low' ];
+const QNAMES = [ 'high', 'low', 'lite' ];
 if ( ! QNAMES.includes( saved ) ) saved = null;
 const qName = QNAMES.includes( params.get( 'q' ) ) ? params.get( 'q' ) : ( saved || ( touch ? 'low' : 'high' ) );
 const QUALITY = {
 	high: { name: 'high', pixelRatio: Math.min( devicePixelRatio, 1.5 ) * 0.8, texMax: 0, anisotropy: 8, shadowSize: 2048, shadowSpan: 46, aa: 'smaa', bloomScale: 0.5 },
-	low: { name: 'low', pixelRatio: Math.min( devicePixelRatio, 2 ) * 0.75, texMax: 1024, anisotropy: 4, shadowSize: 1024, shadowSpan: 34, aa: 'fxaa', bloomScale: 0.5 },
+	// Phone: 1K textures, a 1K sky, a 512 shadow map and a shorter draw distance (memory)
+	low: { name: 'low', pixelRatio: Math.min( devicePixelRatio * 0.75, 1.5 ), texMax: 1024, anisotropy: 4, shadowSize: 512, shadowSpan: 34, aa: 'fxaa', bloomScale: 0.5, sky: 1024,
+		draw: { base: 200, detail: 80, castBase: 110, castDetail: 50 } },
+	// Lite, the fallback: 512 textures, no shadows, no bloom, near tiles only
+	lite: { name: 'lite', pixelRatio: Math.min( devicePixelRatio * 0.6, 1.25 ), texMax: 512, anisotropy: 2, shadowSize: 0, shadowSpan: 34, aa: 'fxaa', bloomScale: 0, sky: 1024,
+		draw: { base: 150, detail: 60, castBase: 0, castDetail: 0 } },
 }[ qName ];
+const QLABEL = { high: 'High', low: 'Phone', lite: 'Lite' };
 const SHOT = params.get( 'shot' ); // headless screenshot mode: a fixed camera, no interface
+
+// ---- progress and errors on the loading screen ----
+// The bar and the line under it are always set together, from here. Loading the files is the
+// first half of the bar, building the town the second. If anything fails, a plain line says so,
+// and the last stage stays on screen, so a screenshot shows where it stopped.
+const bar = document.querySelector( '#loading .bar i' );
+const pct = document.querySelector( '#loading .pct' );
+const errLine = document.createElement( 'div' );
+errLine.className = 'err';
+errLine.hidden = true;
+document.getElementById( 'loading' ).appendChild( errLine );
+let stage = 'Loading', failed = false;
+const STAGES = [];
+function progress( name, f ) {
+
+	if ( failed ) return;
+	if ( name !== stage ) STAGES.push( { at: Math.round( performance.now() ), name } );
+	stage = name;
+	const p = Math.max( 0, Math.min( 100, Math.round( f * 100 ) ) );
+	bar.style.width = `${p}%`;
+	pct.textContent = `${name} ${p}%`;
+
+}
+
+function fail( text ) {
+
+	if ( failed ) return;
+	failed = true;
+	const loading = document.getElementById( 'loading' );
+	loading.classList.remove( 'done' );
+	loading.style.display = '';
+	pct.textContent = `Stopped at: ${stage}`;
+	errLine.textContent = text;
+	errLine.hidden = false;
+	// the way out: one tap to the lightest setting
+	if ( QUALITY.name !== 'lite' ) {
+
+		const b = document.createElement( 'button' );
+		b.className = 'lite';
+		b.textContent = 'Try Lite';
+		b.addEventListener( 'click', () => {
+
+			try {
+
+				localStorage.setItem( 'agnone.quality', 'lite' );
+
+			} catch ( err ) { /* not saved */ }
+
+			const u = new URL( location.href );
+			u.searchParams.set( 'q', 'lite' );
+			location.replace( u.toString() );
+
+		} );
+		loading.appendChild( b );
+
+	}
+
+}
+
+// script errors stop the page only while it is loading; a lost graphics context stops it at any time
+let loaded = false;
+addEventListener( 'error', ( e ) => {
+
+	if ( ! loaded ) fail( `Something went wrong: ${e.message || 'an error'}. Reload to try again.` );
+
+} );
+addEventListener( 'unhandledrejection', ( e ) => {
+
+	if ( ! loaded ) fail( `Something went wrong: ${( e.reason && e.reason.message ) || e.reason || 'an error'}. Reload to try again.` );
+
+} );
+
+// ?debug=1: note every main-thread block over 50 ms, for the build report
+const LONG = [];
+if ( params.has( 'debug' ) && typeof PerformanceObserver !== 'undefined' ) {
+
+	try {
+
+		new PerformanceObserver( ( l ) => {
+
+			for ( const e of l.getEntries() ) LONG.push( { at: Math.round( e.startTime ), ms: Math.round( e.duration ) } );
+
+		} ).observe( { type: 'longtask', buffered: true } );
+
+	} catch ( e ) { /* no long task timing here */ }
+
+}
+
+// a pause that lets the page paint: a frame where there is one, a short timer where frames are held back
+const nextFrame = () => new Promise( ( r ) => {
+
+	let done = false;
+	const go = () => {
+
+		if ( ! done ) {
+
+			done = true; r();
+
+		}
+
+	};
+
+	requestAnimationFrame( () => setTimeout( go, 0 ) );
+	setTimeout( go, 50 );
+
+} );
+// called often during the build: it gives the page a turn only when about 40 ms have passed
+let lastYield = performance.now();
+async function step( name, f ) {
+
+	if ( performance.now() - lastYield < 40 ) return;
+	progress( name, 0.5 + 0.5 * f );
+	await new Promise( ( r ) => setTimeout( r, 0 ) );
+	lastYield = performance.now();
+
+}
 
 // ---- renderer, scene, camera ----
 // three.js needs WebGL 2: without it, say so plainly and stop here
@@ -71,10 +194,16 @@ if ( ! document.createElement( 'canvas' ).getContext( 'webgl2' ) ) {
 }
 
 const canvas = document.getElementById( 'c' );
+canvas.addEventListener( 'webglcontextlost', ( e ) => {
+
+	e.preventDefault();
+	fail( 'The graphics context was lost (the device may have run out of memory). Reload to try again, or try Lite.' );
+
+} );
 const renderer = new THREE.WebGLRenderer( { canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !! SHOT } );
 renderer.setPixelRatio( QUALITY.pixelRatio );
 renderer.setSize( innerWidth, innerHeight );
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = QUALITY.shadowSize > 0;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
@@ -85,15 +214,7 @@ const camera = new THREE.PerspectiveCamera( touch ? 72 : 66, innerWidth / innerH
 
 // ---- loading ----
 const manager = new THREE.LoadingManager();
-const bar = document.querySelector( '#loading .bar i' );
-const pct = document.querySelector( '#loading .pct' );
-manager.onProgress = ( url, done, total ) => {
-
-	const f = done / total;
-	bar.style.width = `${Math.round( f * 100 )}%`;
-	pct.textContent = `Loading ${Math.round( f * 100 )}%`;
-
-};
+manager.onProgress = ( url, done, total ) => progress( 'Loading', 0.5 * done / total );
 
 manager.onError = ( url ) => console.warn( 'Could not load', url );
 
@@ -107,8 +228,22 @@ new HDRLoader( manager ).setDataType( THREE.FloatType ).load( 'textures/belfast_
 
 // The real plan (OpenStreetMap) is the default. ?scene=slice shows the first generic slice.
 const SCENE = new URLSearchParams( location.search ).get( 'scene' ) === 'slice' ? 'slice' : 'osm';
-let plan = null, heights = null;
+let plan = null, heights = null, guideData = readGuide( null );
 if ( SCENE === 'osm' ) {
+
+	// the stops of the walk and their facts: without them the walk still runs, with no stops
+	manager.itemStart( 'poi' );
+	fetch( 'data/poi.json' ).then( ( r ) => ( r.ok ? r.json() : null ) ).then( ( d ) => {
+
+		guideData = readGuide( d );
+		manager.itemEnd( 'poi' );
+
+	}, ( e ) => {
+
+		console.warn( e );
+		manager.itemEnd( 'poi' );
+
+	} );
 
 	manager.itemStart( 'plan' );
 	loadPlan( 'data/agnone-oldtown-osm.json' ).then( ( p ) => {
@@ -139,7 +274,7 @@ if ( SCENE === 'osm' ) {
 
 }
 
-manager.onLoad = () => start();
+manager.onLoad = () => start().catch( ( e ) => fail( `Something went wrong: ${e && e.message ? e.message : e}. Reload to try again.` ) );
 
 // The HDRI's sun sits only 2 degrees up, below the mountains, so the sky is turned and tilted to put
 // the sun low over the lane, 10 degrees up. Light and sky then agree.
@@ -182,8 +317,35 @@ function findSun( tex ) {
 
 }
 
-function start() {
+// a named pause between the big stages of the build
+async function pause( name, f ) {
 
+	progress( name, 0.5 + 0.5 * f );
+	await new Promise( ( r ) => setTimeout( r, 0 ) );
+	lastYield = performance.now();
+
+}
+
+// Phone and Lite draw a 1K sky: the 2K image is averaged down 2 by 2 once it has been read
+function halveSky( img ) {
+
+	const { data, width: w, height: h } = img;
+	const W = w >> 1, H = h >> 1, out = new Float32Array( W * H * 4 );
+	for ( let y = 0; y < H; y ++ ) for ( let x = 0; x < W; x ++ ) for ( let k = 0; k < 4; k ++ ) {
+
+		const i = ( 2 * y * w + 2 * x ) * 4 + k;
+		out[ ( y * W + x ) * 4 + k ] = 0.25 * ( data[ i ] + data[ i + 4 ] + data[ i + w * 4 ] + data[ i + w * 4 + 4 ] );
+
+	}
+
+	return { data: out, width: W, height: H };
+
+}
+
+async function start() {
+
+	progress( 'Building the town', 0.5 );
+	await nextFrame();
 	if ( ! hdr ) {
 
 		pct.textContent = 'The sky image did not load. Reload the page to try again.';
@@ -192,7 +354,11 @@ function start() {
 	}
 
 	// ---- sky, sun and light ----
+	await pause( 'Building the sky', 0.005 );
 	const found = findSun( hdr );
+	await pause( 'Building the sky', 0.01 );
+	while ( QUALITY.sky && hdr.image.width > QUALITY.sky ) hdr.image = halveSky( hdr.image );
+	await pause( 'Building the sky', 0.015 );
 	const lane = streetAt( 60 );
 	// osm: low sun in the west-south-west, down the corso toward the square (guessed hour)
 	const laneDir = SCENE === 'osm' ? new THREE.Vector3( - 0.9, 0, 0.44 ).normalize() : new THREE.Vector3( lane.x - - 6, 0, lane.z - 14 ).normalize();
@@ -204,10 +370,16 @@ function start() {
 	const q = new THREE.Quaternion().setFromUnitVectors( found.dir.clone().normalize(), sunDir );
 	const rot = new THREE.Euler().setFromQuaternion( q );
 	// Read as 32-bit float for findSun above, drawn as half float, which every phone can filter.
-	const toHalf = ( src ) => {
+	const toHalf = async ( src ) => {
 
 		const half = new Uint16Array( src.length );
-		for ( let i = 0; i < src.length; i ++ ) half[ i ] = THREE.DataUtils.toHalfFloat( Math.min( src[ i ], 65000 ) );
+		for ( let i = 0; i < src.length; i ++ ) {
+
+			half[ i ] = THREE.DataUtils.toHalfFloat( Math.min( src[ i ], 65000 ) );
+			if ( ( i & 65535 ) === 0 ) await step( 'Building the sky', 0.02 );
+
+		}
+
 		return half;
 
 	};
@@ -234,7 +406,7 @@ function start() {
 
 	}
 
-	const sky = new THREE.DataTexture( toHalf( hdr.image.data ), hdr.image.width, hdr.image.height, THREE.RGBAFormat, THREE.HalfFloatType );
+	const sky = new THREE.DataTexture( await toHalf( hdr.image.data ), hdr.image.width, hdr.image.height, THREE.RGBAFormat, THREE.HalfFloatType );
 	sky.mapping = THREE.EquirectangularReflectionMapping;
 	sky.flipY = hdr.flipY;
 	sky.colorSpace = hdr.colorSpace;
@@ -261,24 +433,36 @@ function start() {
 
 	}
 
-	const envTex = new THREE.DataTexture( toHalf( envData ), width, height, THREE.RGBAFormat, THREE.HalfFloatType );
+	const envTex = new THREE.DataTexture( await toHalf( envData ), width, height, THREE.RGBAFormat, THREE.HalfFloatType );
 	envTex.mapping = THREE.EquirectangularReflectionMapping;
 	envTex.flipY = hdr.flipY;
 	envTex.colorSpace = hdr.colorSpace;
 	envTex.minFilter = envTex.magFilter = THREE.LinearFilter;
 	envTex.generateMipmaps = false;
 	envTex.needsUpdate = true;
+	await pause( 'Lighting the sky', 0.025 );
 	const pmrem = new THREE.PMREMGenerator( renderer );
+	pmrem.compileEquirectangularShader();
+	await pause( 'Lighting the sky', 0.028 );
 	scene.environment = pmrem.fromEquirectangular( envTex ).texture;
 	envTex.dispose();
 	scene.environmentRotation.copy( rot );
 	scene.environmentIntensity = 1.3;
 	pmrem.dispose();
+	// the float sky is no longer needed, and the half-float copy goes once it is on the card
+	hdr.image = { data: null, width: hdr.image.width, height: hdr.image.height };
+	hdr.dispose();
+	sky.onUpdate = () => {
+
+		sky.image = { data: null, width: sky.image.width, height: sky.image.height };
+
+	};
+	await pause( 'Lighting', 0.03 );
 
 	const sunColor = new THREE.Color( '#ffbf80' );
 	const sun = new THREE.DirectionalLight( sunColor, 3.4 );
-	sun.castShadow = ! params.has( 'noshadow' );
-	sun.shadow.mapSize.set( QUALITY.shadowSize, QUALITY.shadowSize );
+	sun.castShadow = QUALITY.shadowSize > 0 && ! params.has( 'noshadow' );
+	sun.shadow.mapSize.set( QUALITY.shadowSize || 512, QUALITY.shadowSize || 512 );
 	const S = QUALITY.shadowSpan;
 	Object.assign( sun.shadow.camera, { left: - S, right: S, top: S, bottom: - S, near: 1, far: 700 } );
 	sun.shadow.camera.updateProjectionMatrix();
@@ -333,7 +517,8 @@ function start() {
 		}
 
 		setHeights( heights );
-		osm = buildOsmTown( materials, plan );
+		await pause( 'Building the houses', 0.04 );
+		osm = await buildOsmTown( materials, plan, { step: ( n, f ) => step( n, 0.04 + 0.76 * f ), draw: QUALITY.draw } );
 		setPlan( osm );
 		if ( heights ) {
 
@@ -356,8 +541,10 @@ function start() {
 	}
 
 	scene.add( town );
+	await pause( 'The hills', 0.81 );
 	scene.add( buildTerrain( farFog, applyFog ) );
-	scene.add( buildClouds( QUALITY.name === 'low' ) );
+	await pause( 'The clouds', 0.84 );
+	scene.add( buildClouds( QUALITY.name !== 'high' ) );
 	// smoke from the chimney nearest the west side of the piazza
 	let smoke = null;
 	if ( SPOTS.chimney.length ) {
@@ -392,8 +579,8 @@ function start() {
 	composer.setPixelRatio( QUALITY.pixelRatio );
 	composer.setSize( innerWidth, innerHeight );
 	composer.addPass( new RenderPass( scene, camera ) );
-	const bloom = new UnrealBloomPass( new THREE.Vector2( innerWidth * QUALITY.bloomScale, innerHeight * QUALITY.bloomScale ), 0.22, 0.5, 3.0 );
-	composer.addPass( bloom );
+	const bloom = QUALITY.bloomScale > 0 ? new UnrealBloomPass( new THREE.Vector2( innerWidth * QUALITY.bloomScale, innerHeight * QUALITY.bloomScale ), 0.22, 0.5, 3.0 ) : null;
+	if ( bloom ) composer.addPass( bloom );
 	if ( QUALITY.aa === 'smaa' ) composer.addPass( new SMAAPass() );
 	composer.addPass( new ShaderPass( GradeShader ) );
 	const vignette = new ShaderPass( VignetteShader );
@@ -404,13 +591,35 @@ function start() {
 	if ( QUALITY.aa === 'fxaa' ) composer.addPass( new FXAAPass() );
 
 	// ---- walking ----
-	const walkStart = osm ? { x: osm.gate.x + 34, z: osm.gate.z - 19 } : { x: 3.5, z: 10.5 };
-	const walker = new Walker( camera, canvas, { groundY, walkable, start: walkStart, yaw: osm ? Math.atan2( 34, - 19 ) : 0.12, pitch: 0.06 } );
+	// osm: standing still outside Porta Maggiore, facing the gate, which fills the view
+	let walkStart = { x: 3.5, z: 10.5 }, walkYaw = 0.12;
+	if ( osm ) {
+
+		const g = osm.gate, d = osm.gateDir;
+		let back = 17;
+		while ( back > 8 && ! walkable( g.x - d.x * back, g.z - d.z * back ) ) back -= 1;
+		walkStart = { x: g.x - d.x * back, z: g.z - d.z * back };
+		walkYaw = Math.atan2( - d.x, - d.z );
+
+	}
+
+	const walker = new Walker( camera, canvas, { groundY, walkable, start: walkStart, yaw: walkYaw, pitch: osm ? 0.1 : 0.06 } );
+
+	// the stops, the way between them and the stones that mark it
+	let guide = null;
+	if ( osm && guideData.stops.length ) {
+
+		await pause( 'Marking the way', 0.85 );
+		guide = new Guide( { data: guideData, osm, plan, walker, camera, groundY, walkable, start: walkStart, touch } );
+		await guide.findWay( () => step( 'Marking the way', 0.855 ) );
+		scene.add( guide.markers() );
+
+	}
 
 	// ---- shadow box follows the walker, snapped to texels so edges do not crawl ----
 	const lz = sunDir.clone(), lx = new THREE.Vector3().crossVectors( new THREE.Vector3( 0, 1, 0 ), lz ).normalize();
 	const ly = new THREE.Vector3().crossVectors( lz, lx );
-	const texel = ( 2 * S ) / QUALITY.shadowSize;
+	const texel = ( 2 * S ) / ( QUALITY.shadowSize || 512 );
 	const fwd = new THREE.Vector3(), center = new THREE.Vector3();
 	function placeShadow() {
 
@@ -427,11 +636,12 @@ function start() {
 
 	// ---- interface ----
 	const qb = document.getElementById( 'quality' );
-	qb.textContent = `Quality: ${QUALITY.name === 'high' ? 'High' : 'Phone'}`;
+	qb.textContent = `Quality: ${QLABEL[ QUALITY.name ]}`;
 	qb.addEventListener( 'click', ( e ) => {
 
 		e.stopPropagation();
-		const next = QUALITY.name === 'high' ? 'low' : 'high';
+		// High, then Phone, then Lite, then back to High
+		const next = QNAMES[ ( QNAMES.indexOf( QUALITY.name ) + 1 ) % QNAMES.length ];
 		try {
 
 			localStorage.setItem( 'agnone.quality', next );
@@ -487,8 +697,23 @@ function start() {
 
 	}
 	const intro = document.getElementById( 'intro' );
-	if ( osm ) intro.querySelector( '.sub' ).textContent = 'through Porta Maggiore to Piazza Plebiscito';
-	document.getElementById( 'loading' ).classList.add( 'done' );
+	if ( osm ) {
+
+		// where and when, in plain words, from the stops file
+		const sub = intro.querySelector( '.sub' );
+		sub.textContent = '';
+		const lines = guideData.intro.length ? guideData.intro : [ 'through Porta Maggiore to Piazza Plebiscito' ];
+		for ( const l of lines ) {
+
+			const d = document.createElement( 'div' );
+			d.textContent = l;
+			sub.appendChild( d );
+
+		}
+
+	}
+
+	if ( guide && ! SHOT ) guide.mount();
 	const begin = () => {
 
 		intro.hidden = true;
@@ -499,7 +724,7 @@ function start() {
 
 	if ( ! SHOT ) {
 
-		intro.hidden = false;
+		intro.hidden = true;
 		intro.querySelector( touch ? '.pc' : '.phone' ).hidden = true;
 		intro.addEventListener( 'click', begin );
 		intro.addEventListener( 'touchend', ( e ) => {
@@ -527,7 +752,7 @@ function start() {
 		camera.updateProjectionMatrix();
 		renderer.setSize( innerWidth, innerHeight );
 		composer.setSize( innerWidth, innerHeight );
-		bloom.resolution.set( innerWidth * QUALITY.bloomScale, innerHeight * QUALITY.bloomScale );
+		if ( bloom ) bloom.resolution.set( innerWidth * QUALITY.bloomScale, innerHeight * QUALITY.bloomScale );
 
 	} );
 
@@ -623,7 +848,7 @@ function start() {
 
 	let frames = 0, acc = 0, total = 0;
 	window.__agnone = { fps: 0, frames: 0 };
-	if ( params.has( 'debug' ) ) Object.assign( window.__agnone, { scene, renderer, sun, camera, osm, render: () => {
+	if ( params.has( 'debug' ) ) Object.assign( window.__agnone, { scene, renderer, sun, camera, osm, guide, walker, render: () => {
 
 		placeShadow();
 		syncShadow();
@@ -636,6 +861,7 @@ function start() {
 		timer.update();
 		const dt = timer.getDelta();
 		if ( ! SHOT ) walker.update( dt );
+		if ( guide && ! SHOT ) guide.update();
 		placeShadow();
 		syncShadow();
 
@@ -663,7 +889,59 @@ function start() {
 
 	}
 
-	renderer.compile( scene, camera );
+	// put every texture on the card a few at a time, then let the images go
+	const texs = new Set();
+	for ( const m of Object.values( materials ) ) for ( const k of [ 'map', 'normalMap', 'aoMap' ] ) if ( m[ k ] && m[ k ].image ) texs.add( m[ k ] );
+	let ti = 0;
+	for ( const tx of texs ) {
+
+		await step( 'Preparing the textures', 0.86 + 0.06 * ( ti ++ ) / texs.size );
+		renderer.initTexture( tx );
+
+	}
+
+	await pause( 'Preparing the shaders', 0.93 );
+	if ( osm ) {
+
+		placeShadow();
+		syncShadow();
+
+	}
+
+	// The scene is drawn into the composer's buffer, not the screen, and its shaders differ with the
+	// target: compile them for that buffer, so the first frame does not compile them all again.
+	renderer.setRenderTarget( composer.readBuffer );
+	await renderer.compileAsync( scene, camera );
+	// the first pictures, drawn behind the loading screen: the shadow pass and the geometry upload
+	// first, then the post passes, so neither waits for the other
+	await pause( 'Preparing the shadows', 0.96 );
+	renderer.shadowMap.needsUpdate = true;
+	renderer.render( scene, camera );
+	renderer.setRenderTarget( null );
+	await pause( 'Preparing the picture', 0.98 );
+	composer.render( 0 );
+	progress( 'Ready', 1 );
+	await nextFrame();
+	if ( failed ) return;
+	document.getElementById( 'loading' ).classList.add( 'done' );
+	if ( ! SHOT ) intro.hidden = false;
+	loaded = true;
+	window.__agnone.ready = true;
+	if ( params.has( 'debug' ) ) {
+
+		const t0 = performance.now();
+		setTimeout( () => {
+
+			if ( window.gc ) window.gc();
+			const mem = performance.memory;
+			window.__agnone.stats = { quality: QUALITY.name, buildMs: Math.round( t0 ), longestMs: LONG.length ? Math.max( ...LONG.map( ( l ) => l.ms ) ) : 0, longTasks: LONG.length,
+				blocks: LONG.filter( ( l ) => l.ms > 100 ).map( ( l ) => `${l.ms} ms in ${( STAGES.filter( ( s ) => s.at <= l.at + 5 ).pop() || { name: 'Loading' } ).name}` ), heapMB: mem ? Math.round( mem.usedJSHeapSize / 1e6 ) : null };
+			console.log( 'AGNONE_STATS ' + JSON.stringify( window.__agnone.stats ) );
+
+		}, 1500 );
+
+	}
+
 	frame();
 
 }

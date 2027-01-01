@@ -1,0 +1,81 @@
+{
+  "about": "The stops of the walk, in walking order. All text is shown as plain text. 'at' is a place the town builder knows (gate, emidio, square, marco) or [x, z] in meters from Piazza Plebiscito, x east, z south. 'tag' is left empty for the default. Correct the facts here without touching code.",
+  "intro": [
+    "Agnone, Molise, about 1870.",
+    "You are outside Porta Maggiore.",
+    "Walk through the gate and up the corso to Piazza Plebiscito."
+  ],
+  "tagDefault": "From town histories, not verified",
+  "stops": [
+    {
+      "id": "gate",
+      "name": "Porta Maggiore",
+      "at": "gate",
+      "lift": 11,
+      "text": "The main gate in the town walls, also called Santa Margherita or Porta Puglia. It stood on the corso at today's Largo Sabelli, and had two round towers in the 1600s.",
+      "date": "Towers shown in the 1600s. Sources disagree on whether the gate survives.",
+      "place": "Place from the sources, form guessed",
+      "tag": ""
+    },
+    {
+      "id": "emidio",
+      "name": "Sant'Emidio",
+      "at": "emidio",
+      "lift": 13,
+      "text": "A parish church on today's Largo Pietro Micca, off the corso, with a white stone Gothic portal, a large rose window and a statue of the saint holding the town.",
+      "date": "1200s or 1300s. One historian dates the front to 1443.",
+      "place": "Placed from the map, front guessed",
+      "tag": ""
+    },
+    {
+      "id": "corso",
+      "name": "The corso",
+      "at": [132, -37],
+      "lift": 7,
+      "text": "The town's main street. From the 1500s to the 1800s Agnone grew along it, away from the old core. Today it is Corso Vittorio Emanuele, a name from the unification years. Its older name is not known.",
+      "date": "",
+      "place": "",
+      "tag": ""
+    },
+    {
+      "id": "copper",
+      "name": "The coppersmiths' shops",
+      "at": [62, -18],
+      "lift": 7,
+      "text": "Copper was the town's great trade, fed by water-driven foundries down on the Verrino. Copperware was made in winter and sold at the summer fairs. The townspeople's nickname was callaràre, coppersmiths.",
+      "date": "171 workshops in 1753. About 130 late in the 1800s.",
+      "place": "Place guessed: no coppersmiths' street is named in the sources",
+      "tag": ""
+    },
+    {
+      "id": "piazza",
+      "name": "Piazza Plebiscito",
+      "at": "squareEdge",
+      "lift": 10,
+      "text": "Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore and the Palazzo Martisciano.",
+      "date": "Renamed in 1860.",
+      "place": "",
+      "tag": ""
+    },
+    {
+      "id": "tomolo",
+      "name": "The grain-measuring stone",
+      "at": "square",
+      "lift": 4,
+      "text": "The tomolo, a hollowed stone for measuring grain at market. Bankrupts were said to be shamed on it. A marble fountain with four griffins took its place.",
+      "date": "Replaced by the fountain in 1881 or 1882.",
+      "place": "",
+      "tag": ""
+    },
+    {
+      "id": "marco",
+      "name": "San Marco Evangelista",
+      "at": "marco",
+      "lift": 16,
+      "text": "The mother church, on the high point of the old core where a Lombard fortress stood. A white stone portal with the Lion of St. Mark and a massive bell tower with an onion cap. Said to have held the town's only baptismal font until 1884.",
+      "date": "1000s or 1144. The front was repaired after the earthquake of 1805.",
+      "place": "Placed from the map, front guessed",
+      "tag": ""
+    }
+  ]
+}

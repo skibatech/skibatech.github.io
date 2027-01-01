@@ -9,8 +9,10 @@
 	#loading .title, #intro .title { font-size: clamp(42px, 9vw, 92px); letter-spacing: 0.18em; font-weight: normal; text-transform: uppercase; }
 	#loading .sub, #intro .sub { font-style: italic; opacity: 0.8; font-size: clamp(15px, 2.4vw, 22px); margin-top: 6px; letter-spacing: 0.06em; }
 	#loading .bar { width: min(320px, 60vw); height: 2px; background: rgba(243,231,210,0.18); margin-top: 38px; }
-	#loading .bar i { display: block; height: 100%; width: 0; background: #e8b76a; transition: width 0.2s; }
+	#loading .bar i { display: block; height: 100%; width: 0; background: #e8b76a; }
 	#loading .pct { margin-top: 12px; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.6; }
+	#loading .lite { margin-top: 16px; font: inherit; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: inherit; background: none; border: 1px solid rgba(243,231,210,0.5); padding: 8px 20px; }
+	#loading .err { margin-top: 14px; max-width: min(520px, 86vw); text-align: center; font-size: 14px; line-height: 1.5; color: #f3c9a0; }
 	#intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
 		background: radial-gradient(ellipse at center, rgba(18,12,8,0.15) 0%, rgba(18,12,8,0.7) 100%); z-index: 4; cursor: pointer; text-align: center; }
 	#intro .how { margin-top: 30px; font-size: 15px; line-height: 1.9; opacity: 0.9; letter-spacing: 0.03em; }
@@ -31,6 +33,60 @@
 	#mapcard .close { margin-top: 14px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.7; }
 	#mapcard a { color: #e8b76a; }
 	body.shot #mapcard:not(.force),
+	/* touch: both thumb zones show from the start, labeled until the first step */
+	body.touch #stick { display: block; left: max(84px, calc(env(safe-area-inset-left) + 70px)); top: calc(100% - 170px); }
+	body.touch #stick.on { border-color: rgba(243,231,210,0.7); }
+	#stick::after, #lookring::after { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; text-align: center; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.8; transition: opacity 1.5s; }
+	#stick::after { content: 'walk'; }
+	#lookring::after { content: 'look'; }
+	body.moved #stick::after, body.moved #lookring::after { opacity: 0; }
+	#lookring { position: fixed; right: max(84px, calc(env(safe-area-inset-right) + 70px)); top: calc(100% - 170px); width: 110px; height: 110px; margin: -55px -55px 0 0; border-radius: 50%;
+		border: 1.5px dashed rgba(243,231,210,0.45); background: rgba(20,14,10,0.1); pointer-events: none; z-index: 2; }
+	body.moved #lookring { border-color: rgba(243,231,210,0.18); transition: border-color 1.5s; }
+	#hint { position: fixed; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 52px)); transform: translateX(-50%); z-index: 3; pointer-events: none; white-space: nowrap;
+		background: rgba(20,14,10,0.5); padding: 8px 16px; font-size: 14px; letter-spacing: 0.06em; transition: opacity 1.5s; }
+	body.touch #hint { bottom: auto; top: 96px; }
+	#hint.gone { opacity: 0; }
+	/* the names over the landmarks */
+	#poi { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+	#poi .tag { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; letter-spacing: 0.1em; padding: 3px 9px 4px; background: rgba(20,14,10,0.45);
+		border: 1px solid rgba(243,231,210,0.3); opacity: 0.7; will-change: transform; }
+	#poi .tag::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 10px; background: rgba(243,231,210,0.4); }
+	#poi .tag.next { opacity: 1; background: rgba(60,38,18,0.7); border-color: #e8b76a; color: #ffe2ac; }
+	#poi .tag.seen { opacity: 0.45; }
+	/* the compass and the way to the next stop */
+	#compass { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px;
+		background: rgba(20,14,10,0.45); border: 1px solid rgba(243,231,210,0.25); padding: 5px 12px 5px 6px; font-size: 13px; letter-spacing: 0.04em; pointer-events: none; max-width: 92vw; }
+	#compass .dial { position: relative; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(243,231,210,0.45); flex: none; }
+	#compass .needle { position: absolute; inset: 0; }
+	#compass .needle::before { content: ''; position: absolute; left: 50%; top: 14px; margin-left: -1px; width: 2px; height: 5px; background: rgba(243,231,210,0.5); }
+	#compass .n { position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: 11px; line-height: 1; font-weight: bold; color: #ff8a66; }
+	#compass .to { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+	#compass .arrow { display: inline-block; color: #e8b76a; font-size: 16px; width: 16px; text-align: center; }
+	#compass .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	/* the card for the stop at hand */
+	#poicard { position: fixed; left: 50%; bottom: max(56px, calc(env(safe-area-inset-bottom) + 46px)); width: min(520px, 92vw); box-sizing: border-box; z-index: 3; pointer-events: none;
+		background: rgba(22,15,10,0.88); border: 1px solid rgba(243,231,210,0.35); padding: 12px 16px; font-size: 14px; line-height: 1.45;
+		transform: translate(-50%, 140%); opacity: 0; transition: transform 0.5s ease, opacity 0.5s ease; }
+	#poicard.up { transform: translate(-50%, 0); opacity: 1; }
+	#poicard .name { font-size: 16px; letter-spacing: 0.1em; text-transform: uppercase; color: #ffe2ac; margin-bottom: 4px; }
+	#poicard .date { margin-top: 5px; font-style: italic; opacity: 0.85; }
+	#poicard .tagline { margin-top: 6px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; }
+	/* the Stops list */
+	#stops { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 88vw); max-height: 80vh; overflow: auto; z-index: 6; box-sizing: border-box;
+		background: rgba(22,15,10,0.94); border: 1px solid rgba(243,231,210,0.35); padding: 18px 20px; }
+	#stops h2 { margin: 0 0 10px; font-weight: normal; letter-spacing: 0.14em; text-transform: uppercase; font-size: 16px; }
+	#stops button { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; color: inherit; background: none; border: 0; border-top: 1px solid rgba(243,231,210,0.15); padding: 11px 4px; }
+	#stops .close { margin-top: 10px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.7; }
+	body.touch #hud #fps { display: none; }
+	/* narrow screens: the map credit sits above the buttons, and the stop card above both */
+	@media (max-width: 640px) {
+		#hud { gap: 8px; }
+		#hud button { padding: 6px 9px; letter-spacing: 0.06em; }
+		#guessed { bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px)); right: max(14px, env(safe-area-inset-right)); font-size: 10px; letter-spacing: 0.1em; text-align: center; }
+		#poicard { bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px)); font-size: 13.5px; }
+	}
+	#mapcard canvas.plan { display: block; width: 100%; height: min(300px, 42vh); margin-bottom: 14px; border: 1px solid rgba(243,231,210,0.2); }
 	body.shot #hud, body.shot #guessed, body.shot #intro { display: none !important; }
 #nogl { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 2em;
 	background: #140f0b; color: #efe3cc; font: 18px/1.5 Georgia, serif; text-align: center; z-index: 50; }

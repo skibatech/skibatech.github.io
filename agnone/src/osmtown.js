@@ -612,12 +612,15 @@ class Tiled {
 
 	}
 
-	build( materials ) {
+	async build( materials, step ) {
 
 		const group = new THREE.Group();
+		const all = [ ...this.maps.base, ...this.maps.detail ].length;
+		let done = 0;
 		for ( const lod of [ 'base', 'detail' ] ) for ( const [ k, b ] of this.maps[ lod ] ) {
 
-			const tile = b.build( materials );
+			await step( ( done ++ ) / all );
+			const tile = b.build( materials, { freeAfterUpload: true } );
 			const i = Math.round( k / 100003 ), j = k - i * 100003;
 			tile.userData.c = { x: ( i + 0.5 ) * this.size, z: ( j + 0.5 ) * this.size };
 			tile.userData.lod = lod;
@@ -633,7 +636,11 @@ class Tiled {
 
 // ---------------------------------------------------------------------------------------------
 
-export function buildOsmTown( materials, plan ) {
+// step( stage, fraction ) is awaited between pieces of work, so the page can paint its progress
+// and never blocks for long. draw sets the draw and shadow distances (see cull).
+export async function buildOsmTown( materials, plan, { step = async () => {}, draw = {} } = {} ) {
+
+	const DRAW = { base: 280, detail: 120, castBase: 150, castDetail: 70, ...draw };
 
 	const B = new Tiled( 90 );
 	const rng = mulberry32( 18701 );
@@ -743,8 +750,10 @@ export function buildOsmTown( materials, plan ) {
 	const isFrontEdge = ( a, c ) => [ ...fronts ].some( ( f ) => f.a === a && f.c === c );
 
 
+	let bi = 0;
 	for ( const b of buildings ) {
 
+		await step( 'Building the houses', 0.6 * ( bi ++ ) / buildings.length );
 		const pts = b.pts;
 		let perim = 0;
 		for ( let i = 0; i < pts.length; i ++ ) perim += Math.hypot( pts[ ( i + 1 ) % pts.length ].x - pts[ i ].x, pts[ ( i + 1 ) % pts.length ].z - pts[ i ].z );
@@ -806,6 +815,7 @@ export function buildOsmTown( materials, plan ) {
 			cuts.push( len );
 			for ( let k = 0; k < cuts.length - 1; k ++ ) {
 
+				await step( 'Building the houses', 0.6 * bi / buildings.length );
 				const t0 = cuts[ k ] / len, t1 = cuts[ k + 1 ] / len;
 				const p0 = { x: lerp( a.x, c.x, t0 ), z: lerp( a.z, c.z, t0 ) };
 				const p1 = { x: lerp( a.x, c.x, t1 ), z: lerp( a.z, c.z, t1 ) };
@@ -859,16 +869,21 @@ export function buildOsmTown( materials, plan ) {
 
 	}
 
+	await step( 'The church fronts', 0.6 );
 	placeFront( emidioFront, 'emidio' );
+	await step( 'The church fronts', 0.6 );
 	placeFront( marcoFront, 'marco', { w: 6.4, onion: true } );
 
 	// ---- streets: sett paving ribbons over the plain ground ----
+	let si = 0;
 	for ( const s of streets ) {
 
+		await step( 'Paving the streets', 0.6 + 0.1 * ( si ++ ) / streets.length );
 		const pos = [];
 		const P = s.pts;
 		for ( let i = 0; i < P.length - 1; i ++ ) {
 
+			await step( 'Paving the streets', 0.6 + 0.1 * si / streets.length );
 			const a = P[ i ], b = P[ i + 1 ];
 			const len = Math.hypot( b.x - a.x, b.z - a.z );
 			if ( len < 0.05 ) continue;
@@ -905,6 +920,7 @@ export function buildOsmTown( materials, plan ) {
 	}
 
 	// ---- ground: a grid over the walked area, only near streets and buildings ----
+	await step( 'Laying the ground', 0.7 );
 	const CELL = 4;
 	const near = new Set(), paved = new Set();
 	const stamp = ( x, z, r, set = near ) => {
@@ -961,6 +977,7 @@ export function buildOsmTown( materials, plan ) {
 	const gTiles = new Map();
 	for ( const k of near ) {
 
+		await step( 'Laying the ground', 0.72 );
 		const i = Math.round( k / 100003 ), j = k - i * 100003;
 		const x0 = i * CELL, z0 = j * CELL, x1 = x0 + CELL, z1 = z0 + CELL;
 		const q = ( x, z ) => [ x, heightAt( x, z ), z ];
@@ -974,6 +991,7 @@ export function buildOsmTown( materials, plan ) {
 
 	for ( const { gp, pp } of gTiles.values() ) {
 
+		await step( 'Laying the ground', 0.76 );
 		for ( const [ arr, key ] of [ [ pp, 'cobble' ], [ gp, 'dirt' ] ] ) {
 
 			if ( ! arr.length ) continue;
@@ -989,6 +1007,7 @@ export function buildOsmTown( materials, plan ) {
 	const onGround = ( x, z ) => near.has( Math.floor( x / CELL ) * 100003 + Math.floor( z / CELL ) );
 
 	// ---- gaps along the walk filled with generated houses: "outline guessed" ----
+	await step( 'Filling the gaps', 0.8 );
 	const others = streets;
 	const keepOpen = [ emidioFront, marcoFront ].filter( Boolean );
 	const freeAt = ( x, z, self ) => {
@@ -1005,6 +1024,7 @@ export function buildOsmTown( materials, plan ) {
 
 		for ( let i = 0; i < s.pts.length - 1; i ++ ) {
 
+			await step( 'Filling the gaps', 0.82 );
 			const a = s.pts[ i ], b = s.pts[ i + 1 ];
 			const len = Math.hypot( b.x - a.x, b.z - a.z );
 			if ( len < 7 ) continue;
@@ -1067,7 +1087,9 @@ export function buildOsmTown( materials, plan ) {
 	const guessedBoxes = GUESSED_OUTLINES.slice();
 
 	// ---- Porta Maggiore at Largo Sabelli: place from the sources, form guessed ----
+	await step( 'The gate and the square', 0.85 );
 	const sab = { x: 286, z: - 94 };
+	const gateDir = { x: - 0.87, z: 0.49 }; // along the corso, toward the square
 	{
 
 		const s = route.find( ( r ) => /Vittorio/.test( r.name ) && r.pts.length > 10 );
@@ -1094,6 +1116,7 @@ export function buildOsmTown( materials, plan ) {
 		}
 
 		gate( B, sab, dir, 6.4 );
+		Object.assign( gateDir, dir );
 
 	}
 
@@ -1214,12 +1237,12 @@ export function buildOsmTown( materials, plan ) {
 
 	}
 
-	const group = B.build( materials );
+	const group = await B.build( materials, ( f ) => step( 'Putting it together', 0.88 + 0.12 * f ) );
 
 	return {
 		group,
 		heightAt,
-		emidioFront, marcoFront, square: sqc, gate: sab,
+		emidioFront, marcoFront, square: sqc, gate: sab, gateDir,
 		groundY: ( x, z ) => heightAt( x, z ),
 		walkable: ( x, z ) => {
 
@@ -1261,14 +1284,14 @@ export function buildOsmTown( materials, plan ) {
 				}
 
 				const detail = tile.userData.lod === 'detail';
-				const vis = d < ( detail ? 120 : 280 );
+				const vis = d < ( detail ? DRAW.detail : DRAW.base );
 				if ( tile.visible !== vis ) {
 
 					tile.visible = vis; changed = true;
 
 				}
 
-				const cast = d < ( detail ? 70 : 150 );
+				const cast = d < ( detail ? DRAW.castDetail : DRAW.castBase );
 				if ( tile.userData.cast !== cast ) {
 
 					tile.userData.cast = cast; changed = true;

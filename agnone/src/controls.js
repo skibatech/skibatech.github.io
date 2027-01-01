@@ -120,7 +120,13 @@ export class Walker {
 			if ( t.identifier === this.move.id ) {
 
 				Object.assign( this.move, { id: null, x: 0, y: 0 } );
-				if ( this.stick ) this.stick.classList.remove( 'on' );
+				if ( this.stick ) {
+
+					// back to its resting place at the lower left
+					this.stick.classList.remove( 'on' );
+					this.stick.style.left = this.stick.style.top = '';
+
+				}
 				if ( this.knob ) this.knob.style.transform = '';
 
 			}

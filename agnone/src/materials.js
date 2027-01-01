@@ -203,6 +203,12 @@ function loadTexture( url, { srgb, maxSize, anisotropy }, manager ) {
 
 		tex.image = src;
 		tex.needsUpdate = true;
+		// once on the graphics card the picture is not read again: drop it, keep only its size
+		tex.onUpdate = () => {
+
+			tex.image = { width: src.width, height: src.height };
+
+		};
 		manager.itemEnd( url );
 
 	};
@@ -221,7 +227,8 @@ function loadTexture( url, { srgb, maxSize, anisotropy }, manager ) {
 
 export function makeMaterials( quality, manager ) {
 
-	// High loads the 2K sets, Phone the 1K copies beside them (about 10 MB instead of 119 MB)
+	// High loads the 2K sets, Phone the 1K copies beside them (about 10 MB instead of 119 MB). Lite
+	// draws the 1K copies down to 512 as they load.
 	const res = quality.name === 'high' ? '2k' : '1k';
 	const opts = { maxSize: quality.texMax, anisotropy: quality.anisotropy };
 	const mats = {};
