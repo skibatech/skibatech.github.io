@@ -124,10 +124,11 @@ if ( flag && flag.q === qName && age >= 0 && age < FRESH && qName !== 'lite' ) {
 
 	qName = qName === 'high' ? 'low' : 'lite';
 	droppedLevel = true;
-	// saved only when the setting was the saved or default one (a link's q is used, never saved),
-	// and never over a lighter saved setting
+	// saved only when the setting was the saved or default one (a link's q is used, never saved,
+	// unless it asked for that same setting), and never over a lighter saved setting
 	const RANK = { high: 0, low: 1, lite: 2 };
-	if ( ! asked && ( ! saved || RANK[ qName ] > RANK[ saved ] ) ) store.set( 'agnone.quality', qName );
+	const plain = asked === ( saved || ( touch ? 'low' : 'high' ) );
+	if ( ( ! asked || plain ) && ( ! saved || RANK[ qName ] > RANK[ saved ] ) ) store.set( 'agnone.quality', qName );
 
 }
 
@@ -1040,15 +1041,22 @@ async function start() {
 	if ( ! SHOT ) intro.hidden = false;
 	loaded = true;
 	window.__agnone.ready = true;
-	// loaded and drawing: a few seconds of frames later this setting counts as safe, and is saved
+	// loaded and drawing: a few seconds of frames later a picked setting counts as safe, and is
+	// saved; the crash flag stays for half a minute, so a phone that dies once walking starts (the
+	// first streets and textures) still reloads one level lighter
 	if ( ! SHOT ) setTimeout( () => {
 
 		if ( failed ) return;
 		if ( picked === QUALITY.name ) store.set( 'agnone.quality', QUALITY.name );
+
+	}, 4000 );
+	if ( ! SHOT ) setTimeout( () => {
+
+		if ( failed ) return;
 		loading = false;
 		tab.drop( LOADING );
 
-	}, 4000 );
+	}, 30000 );
 	if ( params.has( 'debug' ) ) {
 
 		const t0 = performance.now();

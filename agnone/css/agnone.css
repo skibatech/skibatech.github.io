@@ -16,7 +16,7 @@
 	#loading .err { margin-top: 14px; max-width: min(520px, 86vw); text-align: center; font-size: 14px; line-height: 1.5; color: #f3c9a0; }
 	#intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
 		background: radial-gradient(ellipse at center, rgba(18,12,8,0.15) 0%, rgba(18,12,8,0.7) 100%); z-index: 4; cursor: pointer; text-align: center; }
-	#intro .sub { max-width: min(560px, 88vw); text-align: center; }
+	#loading .sub, #intro .sub { max-width: min(560px, 88vw); text-align: center; }
 	#intro .how { margin-top: 30px; font-size: 15px; line-height: 1.9; opacity: 0.9; letter-spacing: 0.03em; max-width: min(520px, 86vw); text-align: center; }
 	#intro .go { margin-top: 28px; padding: 10px 28px; border: 1px solid rgba(243,231,210,0.6); letter-spacing: 0.25em; text-transform: uppercase; font-size: 13px; }
 	#hud { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: center; z-index: 3; font-size: 12px; letter-spacing: 0.12em; }

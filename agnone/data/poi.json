@@ -41,8 +41,8 @@
       "date": "",
       "place": "",
       "tag": "",
-      "source": "Source: a local historian's study of the town's form, 2008",
-      "say": "The corso. The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found. The new quarter had three blocks built around large courtyards and two plain rows of small houses for poorer families. A local historian writes that the town held more than ten thousand people before the plague of 1656. The 1929 Italian Encyclopedia counts far fewer, so the figure is an estimate."
+      "source": "Source: a local historian's 2008 study of the town's form and the Italian Encyclopedia, 1929",
+      "say": "The corso. The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found. The new quarter had three blocks built around large courtyards and two plain rows of small houses for poorer families. Accounts of the town's size before the plague of 1656 do not agree. A local historian writes that it held more than ten thousand people. The 1929 Italian Encyclopedia counts 4,500 in 1561 and says the number fell from then until 1660. No count from the time was read."
     },
     {
       "id": "copper",
@@ -62,19 +62,19 @@
       "at": "squareEdge",
       "lift": 10,
       "text": "Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore, and the Palazzo Martisciano.",
-      "date": "Renamed for the vote of October 21, 1860, when the south chose union with Italy.",
+      "date": "Renamed for the vote of October 21, 1860, when the southern provinces voted for union with Italy.",
       "place": "",
       "tag": "",
       "source": "Source: a local historian's 2008 study of the town's form and the town's own visitor pages",
-      "say": "Piazza Plebiscito. Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore, and the Palazzo Martisciano. It was renamed for the vote of October 21, 1860, when the south chose union with Italy. The town's pages date the governor's house to the 1500s. They say that where the coffee house stands the gentlemen of the town once had their club for talk, cards, billiards, and dancing."
+      "say": "Piazza Plebiscito. Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore, and the Palazzo Martisciano. It was renamed for the vote of October 21, 1860, when the southern provinces voted for union with Italy. The town's pages date the governor's house to the 1500s. They say that where the coffee house stands the gentlemen of the town once had their club for talk, cards, billiards, and dancing."
     },
     {
       "id": "tomolo",
       "name": "The grain-measuring stone",
       "at": "square",
       "lift": 4,
-      "text": "The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. In 1882 a fountain of Carrara marble with four cast-iron dragons took its place.",
-      "date": "Replaced by the fountain in 1882. The stone is kept in the town's museum.",
+      "text": "The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. The town's pages say a fountain of Carrara marble with four cast-iron dragons took its place in 1882.",
+      "date": "The town's pages give 1882 for the fountain. The stone is kept in the town's museum.",
       "place": "",
       "tag": "",
       "source": "Source: the town's own visitor pages",

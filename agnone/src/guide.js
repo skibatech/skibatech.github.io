@@ -54,7 +54,8 @@ export function readGuide( raw ) {
 		if ( ! s || ! str( s.name ) ) continue;
 		const at = typeof s.at === 'string' ? s.at : ( Array.isArray( s.at ) && s.at.length === 2 && s.at.every( Number.isFinite ) ? { x: s.at[ 0 ], z: s.at[ 1 ] } : null );
 		if ( ! at ) continue;
-		out.stops.push( { name: str( s.name, 60 ), at, lift: Number.isFinite( s.lift ) ? THREE.MathUtils.clamp( s.lift, 1, 40 ) : 8,
+		// id names the stop's recorded clip (audio/<id>.mp3): letters, digits and dashes only
+		out.stops.push( { id: typeof s.id === 'string' && /^[a-z0-9-]{1,40}$/.test( s.id ) ? s.id : '', name: str( s.name, 60 ), at, lift: Number.isFinite( s.lift ) ? THREE.MathUtils.clamp( s.lift, 1, 40 ) : 8,
 			text: str( s.text ), date: str( s.date, 240 ), place: str( s.place, 200 ), tag: str( s.tag, 80 ),
 			source: str( s.source, 160 ).trim(), say: str( s.say, 1600 ).trim() } );
 
@@ -262,7 +263,8 @@ export class Guide {
 
 			const f = typeof s.at === 'string' ? faces[ s.at ] : null;
 			s.church = !! f;
-			s.tall = typeof s.at === 'string' ? TALL[ s.at ] || 0 : 0;
+			// own keys only: a stop named "constructor" is not tall
+			s.tall = typeof s.at === 'string' && Object.prototype.hasOwnProperty.call( TALL, s.at ) ? TALL[ s.at ] : 0;
 			s.stand = nearestOpen( f ? osm.viewOf( f, 22 ) : s, walkable );
 			// the card opens within NEAR, or from the stand in front of a church if that is farther
 			s.near = Math.max( NEAR, Math.hypot( s.x - s.stand.x, s.z - s.stand.z ) + 3 );
@@ -698,7 +700,7 @@ export class Guide {
 			const st = this.stops[ this.here ];
 			if ( ! st ) return;
 			this.narr.unlock();
-			this.narr.say( this.spoken( st ), null, 'card' );
+			this.narr.say( this.spoken( st ), null, 'card', false, this.narr.clipFor( st.id ) );
 
 		} );
 		this.card.addEventListener( 'click', () => {
@@ -849,9 +851,23 @@ export class Guide {
 		addEventListener( 'pagehide', () => this.narr.stop() );
 		document.addEventListener( 'visibilitychange', () => {
 
-			if ( document.hidden ) this.narr.stop();
+			if ( ! document.hidden ) return;
+			this.narr.stop();
+			// the voice is gone, so a stop shown as the slim strip shows its full text instead
+			this.fullCard();
 
 		} );
+		// a recorded clip can run longer than the estimate: once its length is known, the stop being
+		// read waits for it (half again its time left, as for the voice), never less than before
+		this.narr.onlength = ( left ) => {
+
+			const T = this.tour;
+			if ( ! T.on || T.mode !== 'read' || this.narr.kind !== 'stop' ) return;
+			const want = Math.max( 3000, left * 1.5 * 1000 );
+			if ( T.paused ) T.left = Math.max( T.left || 0, want );
+			else T.until = Math.max( T.until, performance.now() + want );
+
+		};
 		// a short line when walking by hand stops the tour
 		this.tourMsg = el( 'div', '', body );
 		this.tourMsg.id = 'tourmsg';
@@ -905,7 +921,7 @@ export class Guide {
 		if ( this.sound && this.narr.ok ) {
 
 			this.narr.unlock();
-			if ( this.data.welcome && ( again || this.next === 0 ) ) this.narr.say( this.data.welcome, null, 'welcome' );
+			if ( this.data.welcome && ( again || this.next === 0 ) ) this.narr.say( this.data.welcome, null, 'welcome', false, this.narr.clipFor( 'welcome' ) );
 			else if ( this.narr.speaking ) this.narr.stop();
 
 		}
@@ -1225,7 +1241,7 @@ export class Guide {
 				T.until = Math.min( T.until, spoke ? t : Math.max( t, read ) );
 
 			};
-			if ( this.narr.say( text, done, 'stop', append ) ) T.until = now + Math.max( 3000, cap );
+			if ( this.narr.say( text, done, 'stop', append, this.narr.clipFor( s.id ) ) ) T.until = now + Math.max( 3000, cap );
 
 		}
 
@@ -1377,6 +1393,8 @@ export class Guide {
 
 		// names over the landmarks: projected each frame, the next stop brighter
 		const v = new THREE.Vector3();
+		// and none over the tour's buttons: a name whose box would cross the bar is not shown
+		const bar = this.tour.on && ! this.tourBar.hidden ? this.tourBar.getBoundingClientRect() : null;
 		for ( let i = 0; i < this.stops.length; i ++ ) {
 
 			const s = this.stops[ i ];
@@ -1386,10 +1404,14 @@ export class Guide {
 			const far = i === this.next ? 900 : ( i < this.next ? 40 : 120 );
 			const sy = ( 1 - v.y ) / 2 * innerHeight;
 			// on touch screens no name floats down into the thumb zones
-			const on = v.z < 1 && v.z > - 1 && Math.abs( v.x ) < 1.1 && Math.abs( v.y ) < 1.1 && d < far && d > 3 && ! ( this.touch && sy > innerHeight - THUMBS );
+			const sx = ( v.x + 1 ) / 2 * innerWidth;
+			// the name's box, roughly: about 8 px a letter, 24 px high with its 10 px stem below
+			const hw = s.name.length * 4 + 14;
+			const onBar = !! bar && sx - hw < bar.right + 6 && sx + hw > bar.left - 6 && sy - 34 < bar.bottom + 6 && sy > bar.top - 6;
+			const on = v.z < 1 && v.z > - 1 && Math.abs( v.x ) < 1.1 && Math.abs( v.y ) < 1.1 && d < far && d > 3 && ! ( this.touch && sy > innerHeight - THUMBS ) && ! onBar;
 			s.label.hidden = ! on;
 			if ( ! on ) continue;
-			s.label.style.transform = `translate(-50%, -100%) translate(${( ( v.x + 1 ) / 2 * innerWidth ).toFixed( 1 )}px, ${sy.toFixed( 1 )}px)`;
+			s.label.style.transform = `translate(-50%, -100%) translate(${sx.toFixed( 1 )}px, ${sy.toFixed( 1 )}px)`;
 			s.label.classList.toggle( 'next', i === this.next );
 			s.label.classList.toggle( 'seen', i < this.next && i !== this.here );
 
