@@ -46,13 +46,14 @@ const params = new URLSearchParams( location.search );
 // (an iPad with a trackpad reports a fine pointer and calls itself a Mac, but it has touch points)
 const touch = matchMedia( '(pointer: coarse)' ).matches || params.has( 'phone' ) ||
 	( navigator.maxTouchPoints > 1 && /Mac|iP(ad|hone|od)/.test( navigator.platform || '' ) );
-// storage that may be missing (private mode): nothing saved, nothing read
-const store = {
+// storage that may be missing (private mode): nothing saved, nothing read. The setting is kept
+// for the site; the crash flag and the visitor's own pick are kept for this tab only.
+const keep = ( name ) => ( {
 	get: ( k ) => {
 
 		try {
 
-			return localStorage.getItem( k );
+			return window[ name ].getItem( k );
 
 		} catch ( e ) {
 
@@ -65,7 +66,7 @@ const store = {
 
 		try {
 
-			localStorage.setItem( k, v );
+			window[ name ].setItem( k, v );
 
 		} catch ( e ) { /* not saved */ }
 
@@ -74,12 +75,13 @@ const store = {
 
 		try {
 
-			localStorage.removeItem( k );
+			window[ name ].removeItem( k );
 
 		} catch ( e ) { /* nothing to drop */ }
 
 	},
-};
+} );
+const store = keep( 'localStorage' ), tab = keep( 'sessionStorage' );
 
 // only the known settings count: anything else saved falls back to the default.
 // On a touch screen High is never used: it crashes phones. A saved High there is rewritten as Phone.
@@ -91,11 +93,25 @@ if ( touch && saved === 'high' ) store.set( 'agnone.quality', saved = 'low' );
 const asked = QNAMES.includes( params.get( 'q' ) ) ? params.get( 'q' ) : null;
 let qName = asked || saved || ( touch ? 'low' : 'high' );
 if ( touch && qName === 'high' ) qName = 'low';
-// the crash guard: the flag is set while a load runs and cleared once it has drawn for a few
-// seconds. Found still set for the same setting, the last load died: one level lighter, saved.
-const LOADING = 'agnone.loading';
+// the visitor's own pick from the Quality button (a q from a link is used, never saved)
+const PICK = 'agnone.pick';
+const picked = tab.get( PICK );
+tab.drop( PICK );
+// the crash guard: this tab's flag is set while a load runs, with the time, and cleared once it
+// has drawn for a few seconds. Found still set for the same setting and fresh (a crash reloads at
+// once), the last load died: one level lighter, saved. Another tab never sees it, and a tab the
+// system closed in the background is stale by the time it comes back.
+const LOADING = 'agnone.loading', FRESH = 90e3;
+store.drop( LOADING ); // the site-wide flag of the first version
 let droppedLevel = false;
-if ( store.get( LOADING ) === qName && qName !== 'lite' ) {
+let flag = null;
+try {
+
+	flag = JSON.parse( tab.get( LOADING ) || 'null' );
+
+} catch ( e ) { /* not a flag */ }
+
+if ( flag && flag.q === qName && Date.now() - flag.t < FRESH && qName !== 'lite' ) {
 
 	qName = qName === 'high' ? 'low' : 'lite';
 	store.set( 'agnone.quality', qName );
@@ -114,12 +130,13 @@ if ( asked && asked !== qName ) {
 
 if ( ! params.get( 'shot' ) ) {
 
-	store.set( LOADING, qName );
+	tab.set( LOADING, JSON.stringify( { q: qName, t: Date.now() } ) );
 	// leaving or reloading on purpose is not a crash: a normal unload clears the flag, a page whose
 	// process died never gets here
-	addEventListener( 'pagehide', () => store.drop( LOADING ) );
+	addEventListener( 'pagehide', () => tab.drop( LOADING ) );
 
 }
+
 const QUALITY = {
 	high: { name: 'high', pixelRatio: Math.min( devicePixelRatio, 1.5 ) * 0.8, texMax: 0, anisotropy: 8, shadowSize: 2048, shadowSpan: 46, aa: 'smaa', bloomScale: 0.5 },
 	// Phone: 1K textures, a 1K sky, a 512 shadow map and a shorter draw distance (memory)
@@ -181,6 +198,7 @@ function fail( text ) {
 		b.textContent = 'Try Lite';
 		b.addEventListener( 'click', () => {
 
+			tab.set( PICK, 'lite' );
 			const u = new URL( location.href );
 			u.searchParams.set( 'q', 'lite' );
 			location.replace( u.toString() );
@@ -710,6 +728,7 @@ async function start() {
 		// High, then Phone, then Lite, then back to High (on a touch screen only Phone and Lite).
 		// The choice rides in the address; it is saved only once it has loaded without a crash.
 		const next = QCYCLE[ ( QCYCLE.indexOf( QUALITY.name ) + 1 ) % QCYCLE.length ];
+		tab.set( PICK, next );
 		const u = new URL( location.href );
 		u.searchParams.set( 'q', next );
 		location.replace( u.toString() );
@@ -1003,8 +1022,8 @@ async function start() {
 	if ( ! SHOT ) setTimeout( () => {
 
 		if ( failed ) return;
-		store.set( 'agnone.quality', QUALITY.name );
-		store.drop( LOADING );
+		if ( picked === QUALITY.name ) store.set( 'agnone.quality', QUALITY.name );
+		tab.drop( LOADING );
 
 	}, 4000 );
 	if ( params.has( 'debug' ) ) {

@@ -1,51 +1,60 @@
 {
-  "about": "The stops of the walk, in walking order. All text is shown as plain text. 'at' is a place the town builder knows (gate, emidio, square, squareEdge, marco, foundry) or [x, z] in meters from Piazza Plebiscito, x east, z south. 'tag' is left empty for the default. Correct the facts here without touching code.",
+  "about": "The stops of the walk, in walking order. All text is shown as plain text. 'at' is a place the town builder knows (gate, emidio, square, squareEdge, marco, foundry) or [x, z] in meters from Piazza Plebiscito, x east, z south. 'tag' is left empty for the default. 'source', once a stop's facts are checked, names the source and replaces the tag and the default on the card. 'say' is what the tour's voice says at the stop (empty: it reads the card's name, text and date line), and 'welcome' is said when the tour starts (empty: nothing). Correct the facts here without touching code.",
   "intro": [
     "Agnone, Molise, about 1870.",
     "You are outside Porta Maggiore.",
     "Walk through the gate and up the corso to Piazza Plebiscito."
   ],
-  "tagDefault": "From town histories, not verified",
+  "tagDefault": "Checked against the sources named, December 31, 2026",
+  "welcome": "Welcome to Agnone, a hill town in the Molise region of southern Italy. It stands on a hilltop about 2,650 feet up, above the Verrino river. For centuries this was a town of craftsmen: coppersmiths, goldsmiths, ironworkers, stone carvers, and bell founders. About 7,500 people lived here in 1800 and more than 10,000 by 1901. The year is about 1870. Walk in where the main gate stood.",
   "stops": [
     {
       "id": "gate",
       "name": "Porta Maggiore",
       "at": "gate",
       "lift": 11,
-      "text": "The main gate in the town walls, also called Santa Margherita or Porta Puglia. It stood on the corso at today's Largo Sabelli, and had two round towers in the 1600s.",
-      "date": "Towers shown in the 1600s. Sources disagree on whether the gate survives.",
-      "place": "Place from the sources, form guessed",
-      "tag": ""
+      "text": "The main gate of the walled town, opened when the walls were pushed out in the 1400s or 1500s. It was also called Porta Puglia and Porta Santa Margherita, the second after a church that stood just outside. It stood across the corso at today's Largo Sabelli.",
+      "date": "A painting of 1667 shows it with two round towers. The gate is gone today. The year it came down was not found, so it may not have stood in 1870.",
+      "place": "Place proven · Form after the 1667 painting and guessed",
+      "tag": "",
+      "source": "Source: a local historian's 2008 study of the town's form and 2013 reading of a painting of 1667",
+      "say": "Porta Maggiore. The main gate of the walled town, opened when the walls were pushed out in the 1400s or 1500s. It was also called Porta Puglia and Porta Santa Margherita, the second after a church that stood just outside. It stood across the corso at today's Largo Sabelli. A painting of 1667 shows it with two round towers. The gate is gone today. The year it came down was not found, so it may not have stood in 1870. Over the arch was a stone shield with the arms of the house of Aragon. It is the only piece of the gate left and it is kept in the town's museum. From the gate a wall with three tall square towers ran up the slope behind a moat."
     },
     {
       "id": "emidio",
       "name": "Sant'Emidio",
       "at": "emidio",
       "lift": 13,
-      "text": "A parish church on today's Largo Pietro Micca, off the corso, with a white stone Gothic portal, a large rose window and a statue of the saint holding the town.",
-      "date": "1200s or 1300s. One historian dates the front to 1443.",
+      "text": "The church at the way into the old town, on today's Largo Pietro Micca. It has a white stone Gothic portal, a great rose window above it, and a small statue of the saint at the top of the front.",
+      "date": "Front and portal of the 1300s. Accounts of the church's founding run from 1096 to 1300.",
       "place": "Placed from the map, front guessed",
-      "tag": ""
+      "tag": "",
+      "source": "Source: the town's own visitor pages and the Italian Encyclopedia, 1929",
+      "say": "Sant'Emidio. The church at the way into the old town, on today's Largo Pietro Micca. It has a white stone Gothic portal, a great rose window above it, and a small statue of the saint at the top of the front. Front and portal of the 1300s. Accounts of the church's founding run from 1096 to 1300. The bell tower was finished in 1667, the date cut into one of its stones. It stood outside the walls until the town grew around it. Saint Emidio is the protector against earthquakes. The town's pages say merchants from Ascoli, who traded wool and cloth here, gave the church his name."
     },
     {
       "id": "corso",
       "name": "The corso",
       "at": [132, -37],
       "lift": 7,
-      "text": "The town's main street. From the 1500s to the 1800s Agnone grew along it, away from the old core. Today it is Corso Vittorio Emanuele, a name from the unification years. Its older name is not known.",
+      "text": "The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found.",
       "date": "",
       "place": "",
-      "tag": ""
+      "tag": "",
+      "source": "Source: a local historian's study of the town's form, 2008",
+      "say": "The corso. The town's main street. From the 1500s to the 1800s Agnone outgrew its walls and a new quarter was built along this line to the north-east. Today it is Corso Vittorio Emanuele II, a name from the unification years. Its older name was not found. The new quarter had three blocks built around large courtyards and two plain rows of small houses for poorer families. Before the plague of 1656 the town held more than ten thousand people."
     },
     {
       "id": "copper",
       "name": "The coppersmiths' shops",
       "at": [62, -18],
       "lift": 7,
-      "text": "Copper was the town's great trade, fed by water-driven foundries down on the Verrino. Copperware was made in winter and sold at the summer fairs. The townspeople's nickname was callaràre, coppersmiths.",
-      "date": "171 workshops in 1753. About 130 late in the 1800s.",
-      "place": "Place guessed: no coppersmiths' street is named in the sources",
-      "tag": ""
+      "text": "Copper was the town's great trade. Water-driven works down on the Verrino hammered out sheets and discs and the workshops in town shaped them into pots, cauldrons, and water jars. People from here were known as r' callarar de Agneun, the coppersmiths of Agnone.",
+      "date": "More than 150 families worked copper in the tax register of 1753. Counts of workshops for that time run from 171 to more than 180.",
+      "place": "Place guessed: no source names a coppersmiths' street",
+      "tag": "",
+      "source": "Source: the town's own visitor pages, the Italian heritage trust, and the Italian Encyclopedia, 1929",
+      "say": "The coppersmiths' shops. Copper was the town's great trade. Water-driven works down on the Verrino hammered out sheets and discs and the workshops in town shaped them into pots, cauldrons, and water jars. People from here were known as r' callarar de Agneun, the coppersmiths of Agnone. More than 150 families worked copper in the tax register of 1753. Counts of workshops for that time run from 171 to more than 180. The town's statutes of 1456 already set strict rules for working copper. The copper ware is said to have been made in winter and sold at the summer fairs."
     },
     {
       "id": "piazza",
@@ -53,29 +62,35 @@
       "at": "squareEdge",
       "lift": 10,
       "text": "Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore and the Palazzo Martisciano.",
-      "date": "Renamed in 1860.",
+      "date": "Renamed on October 21, 1860, the day of the vote to join Italy.",
       "place": "",
-      "tag": ""
+      "tag": "",
+      "source": "Source: a local historian's 2008 study of the town's form and the town's own visitor pages",
+      "say": "Piazza Plebiscito. Piazza del Tomolo until 1860, where the main streets meet and the grain market was held. On it stand the church of San Giacomo, the Palazzo del Governatore and the Palazzo Martisciano. Renamed on October 21, 1860, the day of the vote to join Italy. The governor's house is from the 1500s. Where the coffee house stands, the gentlemen of the town once had their club for talk, cards, billiards, and dancing."
     },
     {
       "id": "tomolo",
       "name": "The grain-measuring stone",
       "at": "square",
       "lift": 4,
-      "text": "The tomolo, a hollowed stone for measuring grain at market. Bankrupts were said to be shamed on it. A marble fountain with four griffins took its place.",
-      "date": "Replaced by the fountain in 1881 or 1882.",
+      "text": "The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. In 1882 a fountain of Carrara marble with four cast-iron dragons took its place.",
+      "date": "Replaced by the fountain in 1882. The stone is kept in the town's museum.",
       "place": "",
-      "tag": ""
+      "tag": "",
+      "source": "Source: the town's own visitor pages",
+      "say": "The grain-measuring stone. The tomolo, a stone hollowed and shaped to measure grain at the market. Bankrupts were said to be stood on it and shamed. In 1882 a fountain of Carrara marble with four cast-iron dragons took its place. Replaced by the fountain in 1882. The stone is kept in the town's museum. Each dragon carries the town's griffin on its chest."
     },
     {
       "id": "marco",
       "name": "San Marco Evangelista",
       "at": "marco",
       "lift": 16,
-      "text": "The mother church, on the high point of the old core where a Lombard fortress stood. A white stone portal with the Lion of St. Mark and a massive bell tower with an onion cap. Said to have held the town's only baptismal font until 1884.",
-      "date": "1000s or 1144. The front was repaired after the earthquake of 1805.",
+      "text": "The mother church, on the high point of the old core where a Lombard fort once stood. Venetian settlers dedicated it to their patron. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884.",
+      "date": "Early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The inside was rebuilt after a fire on Christmas night, 1610.",
       "place": "Placed from the map, front guessed",
-      "tag": ""
+      "tag": "",
+      "source": "Source: a local historian's study of the town's form, 2008, the town's own visitor pages, and an encyclopedia page citing a 2011 guidebook",
+      "say": "San Marco Evangelista. The mother church, on the high point of the old core where a Lombard fort once stood. Venetian settlers dedicated it to their patron. It has a white stone portal with the Lion of St. Mark and a heavy bell tower. It is said to have held the town's only baptismal font until 1884. Early 1100s: the town's pages say 1114 and a local historian says consecrated in 1144. The inside was rebuilt after a fire on Christmas night, 1610. A fire on Christmas night in 1610 gutted it. It was rebuilt with one nave where there had been three and the main door was moved to the other end, beside the bell tower. Inside is the statue of the town's patron saint, San Cristanziano."
     },
     {
       "id": "foundry",
@@ -84,8 +99,10 @@
       "lift": 14,
       "text": "The bell founders' house. The family lived above and the bells were made below, on the ground floor or in the cellars, until a fire on the night of March 12, 1950 moved the works to the edge of town. Several families of bell makers worked in Agnone, but the Marinelli foundry is the only one that has survived.",
       "date": "Bells cast in Agnone by the family through the 1800s, among them a set of ten that won a gold medal in London in 1862.",
-      "place": "Proven: old town, family house · Likely: this block, the workshop shown · Guessed: the door, the room inside",
-      "tag": "From the foundry's own history and news reports"
+      "place": "Proven: old town, workshop under the family house · Likely: this block, the furnace and casting pit as shown · Guessed: the door, the layout of the room",
+      "tag": "From the foundry's own history and news reports",
+      "source": "",
+      "say": "Palazzo Marinelli, the bell foundry. The bell founders' house. The family lived above and the bells were made below, on the ground floor or in the cellars, until a fire on the night of March 12, 1950 moved the works to the edge of town. Several families of bell makers worked in Agnone, but the Marinelli foundry is the only one that has survived. Bells cast in Agnone by the family through the 1800s, among them a set of ten that won a gold medal in London in 1862. A young workman was killed fighting the fire. Forty-seven days after the fire the family poured bronze again. As the bronze runs into the mold the founders call on the Virgin: Santa Maria."
     }
   ]
 }

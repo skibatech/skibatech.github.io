@@ -3,6 +3,7 @@
 // data/poi.json, and every text from it goes on screen as textContent only.
 
 import * as THREE from 'three';
+import { Narrator } from './narrator.js';
 
 const NEAR = 12; // a stop's card opens within this many meters
 const AWAY = 16; // and closes past this many
@@ -21,17 +22,19 @@ const angle = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
 const str = ( v, max = 400 ) => ( typeof v === 'string' ? v.slice( 0, max ) : '' );
 export function readGuide( raw ) {
 
-	const out = { intro: [], tagDefault: 'From town histories, not verified', stops: [] };
+	const out = { intro: [], tagDefault: 'Checked against the sources named, December 31, 2026', welcome: '', stops: [] };
 	if ( ! raw || typeof raw !== 'object' ) return out;
 	if ( Array.isArray( raw.intro ) ) out.intro = raw.intro.slice( 0, 3 ).map( ( s ) => str( s, 120 ) ).filter( Boolean );
 	if ( str( raw.tagDefault ) ) out.tagDefault = str( raw.tagDefault, 80 );
+	out.welcome = str( raw.welcome, 800 ).trim();
 	if ( Array.isArray( raw.stops ) ) for ( const s of raw.stops.slice( 0, 20 ) ) {
 
 		if ( ! s || ! str( s.name ) ) continue;
 		const at = typeof s.at === 'string' ? s.at : ( Array.isArray( s.at ) && s.at.length === 2 && s.at.every( Number.isFinite ) ? { x: s.at[ 0 ], z: s.at[ 1 ] } : null );
 		if ( ! at ) continue;
 		out.stops.push( { name: str( s.name, 60 ), at, lift: Number.isFinite( s.lift ) ? THREE.MathUtils.clamp( s.lift, 1, 40 ) : 8,
-			text: str( s.text ), date: str( s.date, 160 ), place: str( s.place, 120 ), tag: str( s.tag, 80 ) } );
+			text: str( s.text ), date: str( s.date, 160 ), place: str( s.place, 120 ), tag: str( s.tag, 80 ),
+			source: str( s.source, 160 ).trim(), say: str( s.say, 1600 ).trim() } );
 
 	}
 
@@ -212,6 +215,16 @@ export class Guide {
 			yaw: 0, pitch: 0, offYaw: 0, offPitch: 0, lastYaw: 0, lastPitch: 0, lookT: 0, conn: null, cs: 0, ch: {} };
 		this.way = [];
 		this.moved = false;
+		// the tour's voice, on unless the visitor turned it off
+		this.narr = new Narrator();
+		let saved = null;
+		try {
+
+			saved = localStorage.getItem( 'agnone.sound' );
+
+		} catch ( e ) { /* not saved */ }
+
+		this.sound = saved !== 'off';
 		const q = osm.square;
 		const front = ( f ) => ( f ? { x: f.mx, z: f.mz } : null );
 		const anchors = { gate: osm.gate, emidio: front( osm.emidioFront ), marco: front( osm.marcoFront ), foundry: front( osm.foundryFront ), square: q, squareEdge: { x: q.x + 14, z: q.z - 3 } };
@@ -271,13 +284,13 @@ export class Guide {
 
 		}
 
-		this.tourPath();
+		await this.tourPath( step );
 
 	}
 
 	// the tour's way: each leg rounded at its corners (kept to open ground) and measured, with the
 	// distance along it at which each stop is reached
-	tourPath() {
+	async tourPath( step ) {
 
 		const round = ( pts ) => {
 
@@ -310,6 +323,8 @@ export class Guide {
 		this.stopLook = [];
 		for ( const leg of this.legs ) {
 
+			// one leg at a time, so the centring in a narrow lane never holds the page for long
+			await step();
 			// resampled every half meter; a sample that grazes a corner or a barrel moves to open ground
 			const r = round( leg ), fine = [ r[ 0 ] ];
 			for ( let i = 0; i < r.length - 1; i ++ ) {
@@ -588,6 +603,29 @@ export class Guide {
 			this.close( true );
 
 		} );
+		// the speaker: reads the open card aloud (outside the tour, which reads its own)
+		const say = el( 'button', 'say', this.card );
+		say.type = 'button';
+		say.textContent = '\u{1F50A}';
+		say.setAttribute( 'aria-label', 'Read this card aloud' );
+		say.hidden = ! this.narr.ok;
+		say.addEventListener( 'click', ( e ) => {
+
+			e.stopPropagation();
+			say.blur();
+			if ( this.narr.kind === 'card' ) {
+
+				this.narr.stop();
+				return;
+
+			}
+
+			const st = this.stops[ this.here ];
+			if ( ! st ) return;
+			this.narr.unlock();
+			this.narr.say( this.spoken( st ), null, 'card' );
+
+		} );
 		this.card.addEventListener( 'click', () => {
 
 			if ( ! this.touch || this.here < 0 ) return;
@@ -708,6 +746,17 @@ export class Guide {
 		this.pauseBtn = btn( 'Pause', () => this.tourPause() );
 		btn( 'Next stop', () => this.tourNext() );
 		btn( 'End tour', () => this.tourHalt( false ) );
+		this.soundBtn = btn( '', () => this.setSound( ! this.sound ) );
+		this.soundBtn.classList.add( 'sound' );
+		this.soundBtn.hidden = ! this.narr.ok;
+		this.soundLabel();
+		// a voice never goes on in a page that is leaving or out of sight
+		addEventListener( 'pagehide', () => this.narr.stop() );
+		document.addEventListener( 'visibilitychange', () => {
+
+			if ( document.hidden ) this.narr.stop();
+
+		} );
 		// a short line when walking by hand stops the tour
 		this.tourMsg = el( 'div', '', body );
 		this.tourMsg.id = 'tourmsg';
@@ -756,6 +805,16 @@ export class Guide {
 
 		const T = this.tour, w = this.walker, P = this.path;
 		if ( ! P || P.pts.length < 2 || T.busy ) return;
+		// still inside the tap that started the tour, before any wait: the one moment an iPhone
+		// lets a page start speaking. The welcome is for a start from the first stop, not a resume.
+		if ( this.sound && this.narr.ok ) {
+
+			this.narr.unlock();
+			if ( this.data.welcome && ( again || this.next === 0 ) ) this.narr.say( this.data.welcome, null, 'welcome' );
+			else if ( this.narr.speaking ) this.narr.stop();
+
+		}
+
 		this.tourMsg.hidden = true;
 		this.tourEndCard.hidden = true;
 		if ( this.list ) this.list.hidden = true;
@@ -795,8 +854,17 @@ export class Guide {
 
 			T.busy = true;
 			const offRoute = ( x, z ) => Math.min( Math.max( 0, this.osm.routeDist( x, z ) - 4 ), 40 ) * 0.06;
-			const leg = await findWay( { x: w.pos.x, z: w.pos.z }, p, this.walkable, offRoute, async () => {} );
-			T.busy = false;
+			// a long search lets the page draw between its pieces; busy is cleared however it ends
+			let leg;
+			try {
+
+				leg = await findWay( { x: w.pos.x, z: w.pos.z }, p, this.walkable, offRoute, () => new Promise( ( r ) => setTimeout( r, 0 ) ) );
+
+			} finally {
+
+				T.busy = false;
+
+			}
 			// findWay gives back the bare two ends when it found no way: walk that line only if it is open
 			let clear = leg.length > 2;
 			if ( ! clear ) {
@@ -841,6 +909,7 @@ export class Guide {
 		if ( ! T.on ) return;
 		T.on = false;
 		T.conn = null;
+		this.narr.stop();
 		this.walker.vel.set( 0, 0 );
 		this.tourBar.hidden = true;
 		document.body.classList.remove( 'touring' );
@@ -873,6 +942,9 @@ export class Guide {
 
 		}
 
+		if ( T.paused ) this.narr.pause();
+		else this.narr.resume();
+
 		this.pauseBtn.textContent = T.paused ? 'Resume' : 'Pause';
 
 	}
@@ -884,6 +956,7 @@ export class Guide {
 		const T = this.tour, w = this.walker;
 		if ( ! T.on ) return;
 		if ( T.paused ) this.tourPause();
+		this.narr.stop();
 		if ( T.mode === 'read' ) {
 
 			if ( T.target + 1 >= this.stops.length ) {
@@ -902,7 +975,7 @@ export class Guide {
 		T.mode = 'walk';
 		T.s = this.stopAt[ T.target ];
 		T.v = 0;
-		const p = this.along( this.path, T.s, T.h ), st = this.stopLook[ T.target ];
+		const p = this.along( this.path, T.s, T.h ), st = this.stopLook[ T.target ] || this.stops[ T.target ];
 		w.pos.x = p.x; w.pos.z = p.z;
 		w.vel.set( 0, 0 );
 		w.eyeY = this.groundY( p.x, p.z ) + 1.65;
@@ -943,7 +1016,7 @@ export class Guide {
 		}
 
 		let p = { x: w.pos.x, z: w.pos.z }, look = null, pitch = 0.04;
-		const st = this.stops[ T.target ], face = this.stopLook[ T.target ];
+		const st = this.stops[ T.target ], face = this.stopLook[ T.target ] || st;
 		if ( T.paused ) {
 
 			w.vel.set( 0, 0 );
@@ -1026,7 +1099,78 @@ export class Guide {
 		this.expanded = this.touched = true;
 		this.card.classList.add( 'open' );
 		const words = [ s.name, s.text, s.date ].join( ' ' ).split( /\s+/ ).filter( Boolean ).length;
-		T.until = performance.now() + Math.max( 6, words / 3 ) * 1000;
+		const now = performance.now();
+		this.readAt = now;
+		T.until = now + Math.max( 6, words / 3 ) * 1000;
+		// with the voice on, the tour waits for it to finish, then two seconds more; never longer than
+		// half again the time it should take (a voice that never ends cannot hold the tour)
+		if ( this.sound && this.narr.ok ) {
+
+			const text = this.spoken( s ), target = T.target;
+			const append = this.narr.kind === 'welcome' && this.narr.speaking;
+			const cap = ( ( append ? this.narr.left() : 0 ) + Narrator.estimate( text ) ) * 1.5 * 1000;
+			const read = now + Math.max( 6, words / 3 ) * 1000;
+			// done: two seconds after the voice; a voice that never really spoke leaves the reading timer
+			const done = ( spoke ) => {
+
+				if ( ! T.on || T.mode !== 'read' || T.target !== target || T.paused ) return;
+				const t = performance.now() + 2000;
+				T.until = Math.min( T.until, spoke ? t : Math.max( t, read ) );
+
+			};
+			if ( this.narr.say( text, done, 'stop', append ) ) T.until = now + Math.max( 3000, cap );
+
+		}
+
+	}
+
+	// what the voice says at a stop: its own narration, or the card's name, text and date line
+	spoken( s ) {
+
+		if ( s.say ) return s.say;
+		return [ s.name, s.text, s.date ].filter( Boolean ).map( ( t ) => ( /[.!?]["')\]]*$/.test( t ) ? t : t + '.' ) ).join( ' ' );
+
+	}
+
+	soundLabel() {
+
+		// a speaker, thumb-sized, so four buttons fit across a phone
+		this.soundBtn.textContent = this.sound ? '\u{1F50A}' : '\u{1F507}';
+		this.soundBtn.setAttribute( 'aria-label', this.sound ? 'Sound on (tap to turn off)' : 'Sound off (tap to turn on)' );
+		this.soundBtn.title = this.sound ? 'Sound on' : 'Sound off';
+		this.soundBtn.setAttribute( 'aria-pressed', String( this.sound ) );
+
+	}
+
+	// Sound on or off, saved. Off stops the voice; a stop being read then waits only for the
+	// reading timer, as it would with no voice.
+	setSound( on ) {
+
+		this.sound = on;
+		try {
+
+			localStorage.setItem( 'agnone.sound', on ? 'on' : 'off' );
+
+		} catch ( e ) { /* not saved */ }
+
+		this.soundLabel();
+		if ( on ) {
+
+			this.narr.unlock();
+			return;
+
+		}
+
+		this.narr.stop();
+		const T = this.tour, s = this.stops[ T.target ];
+		if ( T.on && T.mode === 'read' && s ) {
+
+			const words = [ s.name, s.text, s.date ].join( ' ' ).split( /\s+/ ).filter( Boolean ).length;
+			const read = this.readAt + Math.max( 6, words / 3 ) * 1000;
+			if ( T.paused ) T.left = Math.min( T.left || 0, Math.max( 2000, read - performance.now() ) );
+			else T.until = Math.min( T.until, Math.max( performance.now() + 2000, read ) );
+
+		}
 
 	}
 
@@ -1034,6 +1178,7 @@ export class Guide {
 	tourOn() {
 
 		const T = this.tour;
+		this.narr.stop();
 		if ( this.here >= 0 ) this.close();
 		if ( T.target + 1 >= this.stops.length ) {
 
@@ -1139,7 +1284,8 @@ export class Guide {
 			const a = Math.atan2( dx * rx + dz * rz, dx * fx + dz * fz );
 			this.arrow.style.transform = `rotate(${a.toFixed( 3 )}rad)`;
 			this.arrow.hidden = false;
-			const text = this.tour.on ? `Tour: next, ${t.name}` : `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
+			const last = this.tour.on && this.tour.mode === 'read' && this.tour.target === this.stops.length - 1;
+			const text = last ? 'Tour: last stop' : this.tour.on ? `Tour: next, ${t.name}` : `${t.name}, ${Math.round( Math.hypot( dx, dz ) / 5 ) * 5} m`;
 			if ( this.toText.textContent !== text ) this.toText.textContent = text;
 
 		} else {
@@ -1167,6 +1313,7 @@ export class Guide {
 		this.here = - 1;
 		this.expanded = false;
 		this.card.classList.remove( 'up', 'open' );
+		if ( this.narr.kind === 'card' ) this.narr.stop();
 
 	}
 
@@ -1184,7 +1331,9 @@ export class Guide {
 		this.cardText.textContent = s.text;
 		this.cardDate.textContent = s.date;
 		this.cardDate.hidden = ! s.date;
-		this.cardTag.textContent = [ s.tag || this.data.tagDefault, s.place ].filter( Boolean ).join( ' \u00b7 ' );
+		// a checked source replaces the tag; the default shows only with neither
+		this.cardTag.textContent = [ s.source || s.tag || this.data.tagDefault, s.place ].filter( Boolean ).join( ' \u00b7 ' );
+		if ( this.narr.kind === 'card' ) this.narr.stop();
 		this.card.classList.add( 'up' );
 
 	}

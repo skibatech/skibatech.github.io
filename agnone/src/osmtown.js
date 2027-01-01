@@ -9,10 +9,10 @@
 //   Steps and terraces are guessed.
 // - Floors, facades, colors, roofs: guessed, house by house.
 // - Landmarks are placed from OSM outlines. Their fronts are generic forms, not surveyed.
-// - Porta Maggiore at Largo Sabelli: place from the sources, form guessed (sources disagree on
-//   whether it survives).
-// The walk is set about 1870 (YEAR): after the square was renamed in 1860, before the griffin
-// fountain (1881 or 1882) and before Santissima Trinita had a bell tower (1895).
+// - Porta Maggiore at Largo Sabelli: place proven, form after a painting of 1667 and guessed. The
+//   gate is gone today and the year it came down was not found.
+// The walk is set about 1870 (YEAR): after the square was renamed in 1860, before the dragon
+// fountain (1882) and before Santissima Trinita had a bell tower (1895).
 
 import * as THREE from 'three';
 import { Builder } from './builder.js';
@@ -206,6 +206,7 @@ function styleFor( rng ) {
 // ---------------------------------------------------------------------------------------------
 
 const STONE_TRIM = C( '#e6dccb' );
+const FAR_GLASS = C( '#4a4d52' );
 
 function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false, wide = null ) {
 
@@ -355,19 +356,24 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false,
 
 		if ( op.kind === 'grille' ) {
 
-			B.add( new THREE.PlaneGeometry( w, h ), 'glass', L( M( mx, op.y0 + h / 2, zz( - 0.28 ) ) ) );
+			B.add( new THREE.PlaneGeometry( w, h ), 'glass', L( M( mx, op.y0 + h / 2, zz( - 0.28 ) ) ), detail > 1 ? undefined : FAR_GLASS );
 			if ( detail > 1 ) for ( let i = 1; i <= 3; i ++ ) B.add( box( 0.022, h, 0.022 ), 'iron', L( M( op.x0 + ( w * i ) / 4, op.y0 + h / 2, - 0.1 ) ) );
 			continue;
 
 		}
 
 		const zg = zz( - 0.24 );
-		B.add( new THREE.PlaneGeometry( w, h ), 'glass', L( M( mx, op.y0 + h / 2, zg ) ) );
+		// far glass sits flush and would mirror the pale sky: darker, as if set back in the wall
+		B.add( new THREE.PlaneGeometry( w, h ), 'glass', L( M( mx, op.y0 + h / 2, zg ) ), detail > 1 ? undefined : FAR_GLASS );
 		B.add( box( w + 0.22, 0.08, 0.24 ), 'ashlar', L( M( mx, op.y0 - 0.04, 0.05 ) ), STONE_TRIM );
 		if ( detail < 2 ) {
 
-			// a far window: glass, sill and, on some, closed shutters
-			if ( rng() < 0.3 ) B.add( new THREE.PlaneGeometry( w, h ), 'wood', L( M( mx, op.y0 + h / 2, 0.04 ) ), st.shutter );
+			// a far window, in flat pieces only (four corners each): the sill, and shutters, closed on
+			// some and open flat against the wall on most, in the same colors as near the walk. One
+			// draw from rng, as before, so the houses stay the same.
+			const r = rng();
+			if ( r < 0.3 ) B.add( new THREE.PlaneGeometry( w, h ), 'wood', L( M( mx, op.y0 + h / 2, 0.04 ) ), st.shutter );
+			else if ( r < 0.85 ) for ( const sx of [ - 1, 1 ] ) B.add( new THREE.PlaneGeometry( w / 2, h ), 'wood', L( M( mx + sx * ( w * 0.75 + 0.06 ), op.y0 + h / 2, 0.03 ) ), st.shutter );
 			continue;
 
 		}
@@ -1477,7 +1483,7 @@ function roundBand( cx, y0, ys, ri, ro ) {
 }
 
 // Sant'Emidio: a flat-topped front with a crowning cornice, a white Gothic portal in receding
-// orders, a large rose window, and the saint's statue in a niche over the door.
+// orders, a large rose window, and a small statue of the saint in a niche at the top of the front.
 function emidioFrontPiece( B ) {
 
 	const W = 14, H = 17, T = 1.0;
@@ -1487,12 +1493,13 @@ function emidioFrontPiece( B ) {
 	rectPath( s, - W / 2, - 1.2, W / 2, H );
 	s.holes.push( pointedPath( new THREE.Path(), - 1.3, 0.05, 1.3, 3.4 ) );
 	const rose = new THREE.Path(); rose.absarc( 0, 11.2, 2.3, 0, Math.PI * 2, true ); s.holes.push( rose );
-	s.holes.push( pointedPath( new THREE.Path(), - 0.62, 5.7, 0.62, 7.4 ) ); // the statue's niche
+	const NY = 14.15; // the statue's niche, between the rose and the row of small arches
+	s.holes.push( pointedPath( new THREE.Path(), - 0.5, NY, 0.5, NY + 1.6 ) );
 	B.add( extrude( s, T, 32 ), 'ashlar', M( 0, 0, - T ), wall );
 	// dark interior behind the openings, and the niche's back
 	const back = new THREE.Shape(); rectPath( back, - W / 2 + 0.1, - 1.2, W / 2 - 0.1, H - 0.1 );
 	B.add( new THREE.ShapeGeometry( back ), 'door', M( 0, 0, - T - 0.08 ), dark );
-	B.add( new THREE.PlaneGeometry( 1.3, 2.6 ), 'ashlar', M( 0, 6.9, - 0.45 ), C( '#d8cfc0' ) );
+	B.add( new THREE.PlaneGeometry( 1.05, 2.2 ), 'ashlar', M( 0, NY + 0.9, - 0.45 ), C( '#d8cfc0' ) );
 	// the portal: three receding white orders, a lintel and a carved lunette, wooden doors
 	for ( let i = 0; i < 3; i ++ ) {
 
@@ -1514,11 +1521,11 @@ function emidioFrontPiece( B ) {
 	B.add( new THREE.CylinderGeometry( 0.4, 0.4, 0.2, 16 ), 'ashlar', M( 0, 11.2, - 0.25, 0, Math.PI / 2 ), white );
 	B.add( new THREE.CircleGeometry( 2.3, 32 ), 'glass', M( 0, 11.2, - 0.6 ) );
 	// the saint: a robed figure on a corbel in the niche (a generic figure; the real statue's form is not known here)
-	B.add( box( 0.9, 0.25, 0.45 ), 'ashlar', M( 0, 5.82, - 0.2 ), white );
+	B.add( box( 0.75, 0.2, 0.4 ), 'ashlar', M( 0, NY + 0.1, - 0.2 ), white );
 	const robe = [ [ 0, 0 ], [ 0.34, 0 ], [ 0.3, 0.6 ], [ 0.24, 1.2 ], [ 0.27, 1.45 ], [ 0.16, 1.6 ], [ 0, 1.62 ] ].map( ( [ r, h ] ) => new THREE.Vector2( r, h ) );
-	B.add( new THREE.LatheGeometry( robe, 14 ), 'ashlar', M( 0, 5.95, - 0.25 ), white );
-	B.add( new THREE.SphereGeometry( 0.15, 12, 8 ), 'ashlar', M( 0, 7.72, - 0.25 ), white );
-	B.add( box( 0.05, 0.9, 0.05 ), 'ashlar', M( 0.3, 7.0, - 0.1, 0, 0, - 0.2 ), white ); // crozier
+	B.add( new THREE.LatheGeometry( robe, 14 ).scale( 0.72, 0.72, 0.72 ), 'ashlar', M( 0, NY + 0.2, - 0.25 ), white );
+	B.add( new THREE.SphereGeometry( 0.11, 12, 8 ), 'ashlar', M( 0, NY + 0.2 + 1.17 + 0.1, - 0.25 ), white );
+	B.add( box( 0.04, 0.65, 0.04 ), 'ashlar', M( 0.22, NY + 0.75, - 0.1, 0, 0, - 0.2 ), white ); // crozier
 	// pilasters, string course, crowning cornice with a row of small arches
 	for ( const px of [ - W / 2 + 0.3, W / 2 - 0.3 ] ) B.add( box( 0.6, H + 1.2, 0.3 ), 'ashlar', M( px, H / 2 - 0.6, 0.15 ), white );
 	B.add( box( W, 0.25, 0.3 ), 'ashlar', M( 0, 7.9, 0.15 ), white );
