@@ -13,18 +13,23 @@ const REARM = 20; // once closed, it opens again only after leaving beyond this 
 const THUMBS = 240; // touch screens: the bottom this many pixels hold the two thumb rings
 const CLEAR = 0.8; // room the tour keeps from walls where the street allows, m
 const READ = 6; // the tour reads a stop from at least this far from its landmark, m
+const ROOM = 3; // where it can, the tour reads a stop with open ground this far round it, m
 // Framing a landmark on a phone: the camera's vertical field is 72 degrees, and the open part of the
 // screen, under the compass strip and above the tour bar, runs from about 27 degrees above the
 // screen's middle to 11 below. A landmark's height (m) sets how far back the tour stands so the whole
 // front fits that band, and the tilt that centers it there. Streets and squares have no height here.
 const TALL = { gate: 12, emidio: 17, marco: 21, foundry: 6, square: 2 }; // the foundry: its open workshop door, not the house
+// the steepest a stop looks up: 20 degrees (it was 34). Under a tall front in a narrow lane (Sant'Emidio,
+// where open ground reaches only about 6 m out) the top is cut rather than the view tipped back
+const PITCH_MAX = 20 * Math.PI / 180;
 const BAND_UP = 25 * Math.PI / 180, BAND_MID = 7.7 * Math.PI / 180, BAND = 35 * Math.PI / 180;
 function frameFor( H, d, rel ) {
 
 	// rel: the landmark's ground less the eye's height; the front from 0.3 m above its ground to H
 	const top = Math.atan2( rel + H, d ), bottom = Math.atan2( rel + 0.3, d );
 	const p = top - bottom <= BAND ? ( top + bottom ) / 2 - BAND_MID : top - BAND_UP;
-	return THREE.MathUtils.clamp( p, - 0.3, 0.6 );
+	// no steeper than PITCH_MAX: from close under a tall front the top is cut rather than the view skewed
+	return THREE.MathUtils.clamp( p, - 0.3, PITCH_MAX );
 
 }
 
@@ -515,6 +520,13 @@ export class Guide {
 				return true;
 
 			};
+			// room round a point: how far open ground reaches in every direction, in half meters up to ROOM
+			const roomAt = ( a ) => {
+
+				for ( let r = 0.5; r <= ROOM; r += 0.5 ) for ( let t = 0; t < 12; t ++ ) if ( ! this.walkable( a.x + Math.cos( t * Math.PI / 6 ) * r, a.z + Math.sin( t * Math.PI / 6 ) * r ) ) return r - 0.5;
+				return ROOM;
+
+			};
 			let k = pts.length - 1, look = st;
 			// a tall landmark: the point of the way in sight of it that stands farthest back, up to the
 			// distance that frames it whole (the way is walked back from the stop until it is past that)
@@ -540,14 +552,21 @@ export class Guide {
 					return sees( a ) && saw( st.x + tx, st.z + tz ) && saw( st.x - tx, st.z - tz );
 
 				};
-				let best = - 1, bd = READ;
+				// of those, the one with the most room round it (a wall close beside the camera fills a side
+				// of a portrait screen), then the farthest back
+				let best = - 1, br = - 1, bd = READ;
 				for ( let i = k; i > first; i -- ) {
 
 					const d = Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z );
 					if ( d > back + 8 ) break;
-					if ( d >= bd && d <= back + 2 && square( pts[ i ] ) ) {
+					if ( d >= READ && d <= back + 2 && square( pts[ i ] ) ) {
 
-						best = i; bd = d;
+						const r = roomAt( pts[ i ] );
+						if ( r > br || ( r === br && d > bd ) ) {
+
+							best = i; br = r; bd = d;
+
+						}
 
 					}
 
@@ -563,10 +582,23 @@ export class Guide {
 
 			if ( ! framed && st && Math.hypot( pts[ k ].x - st.x, pts[ k ].z - st.z ) < READ ) {
 
-				let i = k;
+				// the point between READ and 2 * READ back that sees it with the most room round it, the
+				// nearest of those with equal room
+				let i = k, pick = - 1, pr = - 1;
 				while ( i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) < READ ) i --;
-				while ( i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) <= 2 * READ && ! sees( pts[ i ] ) ) i --;
-				if ( Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) <= 2 * READ && sees( pts[ i ] ) ) k = i;
+				for ( ; i > first && Math.hypot( pts[ i ].x - st.x, pts[ i ].z - st.z ) <= 2 * READ; i -- ) {
+
+					if ( ! sees( pts[ i ] ) ) continue;
+					const r = roomAt( pts[ i ] );
+					if ( r > pr ) {
+
+						pick = i; pr = r;
+
+					}
+
+				}
+
+				if ( pick >= 0 ) k = pick;
 				else {
 
 					// on the way it came in: a point a few meters on past the stop, in that line

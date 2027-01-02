@@ -2,7 +2,7 @@
 // shading, then merges it into one mesh per material (few draw calls, phone friendly).
 
 import * as THREE from 'three';
-import { tileOf, usesLocalUV } from './materials.js';
+import { tileOf, usesLocalUV, SETS } from './materials.js';
 
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _t = new THREE.Vector3(), _b = new THREE.Vector3();
 const UP = new THREE.Vector3( 0, 1, 0 );
@@ -84,6 +84,10 @@ export class Builder {
 		if ( ! g.attributes.normal ) g.computeVertexNormals();
 		const pos = g.attributes.position, nor = g.attributes.normal, guv = g.attributes.uv;
 		const local = usesLocalUV( key ) && guv;
+		// ground is mapped straight down from above: every piece of street, square and lane then shares
+		// one grid of setts, with no seam where a street ribbon, a joint disc and the ground under them meet
+		// (mapped along the slope, the texture shifted with each piece's tilt and height)
+		const flat = !! ( SETS[ key ] && SETS[ key ].ground );
 		const nm = new THREE.Matrix3().getNormalMatrix( matrix );
 		const flip = matrix.determinant() < 0;
 		const b = this.bucket( key );
@@ -104,6 +108,7 @@ export class Builder {
 				b.p.push3( _v.x, _v.y, _v.z );
 				b.n.push3( _n.x, _n.y, _n.z );
 				if ( local ) b.uv.push2( guv.getX( i ), guv.getY( i ) );
+				else if ( flat ) b.uv.push2( _v.x / tile, - _v.z / tile );
 				else b.uv.push2( _v.dot( _t ) / tile, _v.dot( _b ) / tile );
 				const s = ao ? ao( _v, _n ) : 1;
 				b.c.push3( tint.r * s, tint.g * s, tint.b * s );

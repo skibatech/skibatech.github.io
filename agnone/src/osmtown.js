@@ -359,7 +359,13 @@ function facade( B, a, b, n, base, top, gfn, st, rng, detail, shopFront = false,
 				else {
 
 					B.add( box( w + 0.44, 0.26, 0.08 ), 'ashlar', L( M( mx, op.y1 + 0.13, 0.03 ) ), STONE_TRIM );
-					for ( const ex of [ op.x0 - 0.09, op.x1 + 0.09 ] ) B.add( box( 0.18, h, 0.07 ), 'ashlar', L( M( ex, op.y0 + h / 2, 0.025 ) ), STONE_TRIM );
+					// the jambs run down into the ground on its lower side, so on a slope they never stop short of it
+					for ( const ex of [ op.x0 - 0.09, op.x1 + 0.09 ] ) {
+
+						const jb = Math.min( op.y0, g( ex ) - 0.2 );
+						B.add( box( 0.18, op.y1 - jb, 0.07 ), 'ashlar', L( M( ex, ( op.y1 + jb ) / 2, 0.025 ) ), STONE_TRIM );
+
+					}
 
 				}
 
@@ -931,7 +937,9 @@ export async function buildOsmTown( materials, plan, { step = async () => {}, dr
 				const st = styleFor( rng );
 				const founders = isWorks && k === 1;
 				if ( founders ) Object.assign( st, { wall: 'plasterB', plaster: true, tint: C( '#eadfc8' ) } );
-				const gfn = ( t ) => heightAt( lerp( p0.x, p1.x, t ) + n.x * 0.8, lerp( p0.z, p1.z, t ) + n.z * 0.8 );
+				// the ground at the foot of the front (a hand's width out), where its doors must meet it: read
+				// farther out it is the street's height across a sloping lane, not the wall's
+				const gfn = ( t ) => heightAt( lerp( p0.x, p1.x, t ) + n.x * 0.15, lerp( p0.z, p1.z, t ) + n.z * 0.15 );
 				const gTop = Math.max( gfn( 0 ), gfn( 0.5 ), gfn( 1 ) );
 				// 2 to 4 floors, varied, with b's mapped levels as a hint where OSM has them
 				const tagged = Number( b.tags[ 'building:levels' ] );
@@ -1587,14 +1595,18 @@ function emidioFrontPiece( B ) {
 
 	B.add( box( 2.6, 0.3, 0.3 ), 'ashlar', M( 0, 3.25, - 0.2 ), white );
 	B.add( new THREE.ShapeGeometry( pointedPath( new THREE.Shape(), - 1.3, 3.4, 1.3, 3.4 ), 12 ), 'ashlar', M( 0, 0, - 0.3 ), C( '#e6dccb' ) );
-	B.add( new THREE.PlaneGeometry( 2.5, 3.2 ), 'door', M( 0, 1.65, - 0.35 ), C( '#5a3d28' ) );
+	// wooden doors, in a lighter wood tint (at #5a3d28 they showed as a black panel; in headless stills they
+	// still read dark, so the cause may be elsewhere)
+	B.add( new THREE.PlaneGeometry( 2.5, 3.2 ), 'door', M( 0, 1.65, - 0.35 ), C( '#9a7048' ) );
 	// the rose: frame ring, twelve spokes, hub, glass behind
 	const ring = new THREE.Shape(); ring.absarc( 0, 11.2, 2.75, 0, Math.PI * 2, false );
 	const inner = new THREE.Path(); inner.absarc( 0, 11.2, 2.3, 0, Math.PI * 2, true ); ring.holes.push( inner );
 	B.add( extrude( ring, 0.3, 48 ), 'ashlar', M( 0, 0, 0 ), white );
 	for ( let i = 0; i < 12; i ++ ) B.add( box( 0.12, 2.2, 0.14 ), 'ashlar', M( Math.sin( i * Math.PI / 6 ) * 1.15, 11.2 + Math.cos( i * Math.PI / 6 ) * 1.15, - 0.3, 0, 0, - i * Math.PI / 6 ), white );
 	B.add( new THREE.CylinderGeometry( 0.4, 0.4, 0.2, 16 ), 'ashlar', M( 0, 11.2, - 0.25, 0, Math.PI / 2 ), white );
-	B.add( new THREE.CircleGeometry( 2.3, 32 ), 'glass', M( 0, 11.2, - 0.6 ) );
+	// the glass is dark and matte, as old leaded glass reads from the street by day: shiny glass mirrored
+	// the pale sky and looked like a hole through the front
+	B.add( new THREE.CircleGeometry( 2.3, 32 ), 'door', M( 0, 11.2, - 0.6 ), C( '#2e3238' ) );
 	// the saint: a robed figure on a corbel in the niche (a generic figure; the real statue's form is not known here)
 	B.add( box( 0.75, 0.2, 0.4 ), 'ashlar', M( 0, NY + 0.1, - 0.2 ), white );
 	const robe = [ [ 0, 0 ], [ 0.34, 0 ], [ 0.3, 0.6 ], [ 0.24, 1.2 ], [ 0.27, 1.45 ], [ 0.16, 1.6 ], [ 0, 1.62 ] ].map( ( [ r, h ] ) => new THREE.Vector2( r, h ) );
