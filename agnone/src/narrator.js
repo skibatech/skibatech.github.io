@@ -11,14 +11,15 @@ const RATE = 0.95;
 // the card is given to the voice as the sounds below, in plain syllables. Stress is not marked,
 // since a capital syllable is spelled out letter by letter by some voices. This changes only the
 // text handed to speechSynthesis, never anything on screen. Agnone is three syllables, gn as in
-// lasagna, stress on the second: ahn-YOH-neh.
+// lasagna, stress on the second: ahn-YOH-neh. The forms follow section 8 of the genealogy desk's
+// stop cards note (January 1, 2027), Martisciano by the rule only.
 // said not at all: the dialect name for the coppersmiths has no source for its sounds, and the
 // sentence reads the same without it
 const SAY_DROP = [ /\br' callarar de Agneun,\s*/gi ];
 const SAY_AS = {
 	'agnone': 'Ahn-yoh-neh',
-	"sant'emidio": 'Sahnt Eh-mee-dee-oh',
-	'emidio': 'Eh-mee-dee-oh',
+	"sant'emidio": 'Sahnt Eh-mee-dyoh',
+	'emidio': 'Eh-mee-dyoh',
 	'san': 'Sahn',
 	'santa': 'Sahn-tah',
 	'maria': 'Mah-ree-ah',
@@ -34,8 +35,8 @@ const SAY_AS = {
 	'governatore': 'Goh-vehr-nah-toh-reh',
 	'corso': 'Kor-soh',
 	'vittorio': 'Veet-tor-yoh',
-	'emanuele ii': 'Eh-mah-nweh-leh Seh-kohn-doh',
-	'emanuele': 'Eh-mah-nweh-leh',
+	'emanuele ii': 'Eh-mah-noo-eh-leh Seh-kohn-doh',
+	'emanuele': 'Eh-mah-noo-eh-leh',
 	'porta': 'Por-tah',
 	'maggiore': 'Mahd-joh-reh',
 	'puglia': 'Pool-yah',
