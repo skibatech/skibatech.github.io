@@ -111,6 +111,11 @@
 	body.touch.touring #poicard { max-height: max(100px, calc(100% - max(10px, env(safe-area-inset-top)) - 54px - 310px)); }
 	#tourmsg { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(10px, env(safe-area-inset-top)) + 60px); z-index: 4; pointer-events: none; white-space: nowrap;
 		background: rgba(20,14,10,0.7); padding: 8px 16px; font-size: 14px; letter-spacing: 0.04em; }
+	/* the walking line: where the card stands when one is open (it is hidden then), clear of the tour bar */
+	#walkline { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(56px, calc(env(safe-area-inset-bottom) + 46px)); z-index: 3; pointer-events: none;
+		white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; background: rgba(20,14,10,0.6); padding: 6px 14px; font-size: 13px; letter-spacing: 0.06em; }
+	body.touch #walkline { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+	#walkline[hidden] { display: none; }
 	#tourend { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 6; text-align: center; background: rgba(22,15,10,0.94); border: 1px solid rgba(243,231,210,0.35); padding: 20px 22px; }
 	#tourend .title { font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px; color: #ffe2ac; }
 	#tourend .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }

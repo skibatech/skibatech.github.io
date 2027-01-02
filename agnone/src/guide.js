@@ -36,6 +36,8 @@ function backFor( H ) {
 
 }
 const PACE = 1.25; // the tour's walking pace, m/s
+const LEG = 11; // a long leg is walked faster, in about this many seconds at full speed (eased in and out)
+const LEG_MAX = 30; // the fastest a leg is covered, m/s (the longest leg, about 500 m, in about 20 s)
 const AHEAD = 6; // the tour looks this far ahead along the way
 const EASE = 3000; // a look around by hand eases back after this long, ms
 const angle = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
@@ -872,6 +874,11 @@ export class Guide {
 		this.tourMsg = el( 'div', '', body );
 		this.tourMsg.id = 'tourmsg';
 		this.tourMsg.hidden = true;
+		// while the tour walks: where it is going, in words already on the page (hidden at a card)
+		this.walkLine = el( 'div', '', body );
+		this.walkLine.id = 'walkline';
+		this.walkLine.hidden = true;
+		this.walkFor = - 1;
 		// the end of the tour
 		this.tourEndCard = el( 'div', '', body );
 		this.tourEndCard.id = 'tourend';
@@ -1004,7 +1011,7 @@ export class Guide {
 
 		}
 
-		Object.assign( T, { on: true, paused: false, mode: 'walk', s, v: 0, target, last: { x: w.pos.x, z: w.pos.z }, yaw: w.yaw, pitch: w.pitch, offYaw: 0, offPitch: 0, lastYaw: w.yaw, lastPitch: w.pitch } );
+		Object.assign( T, { on: true, paused: false, mode: 'walk', s, v: 0, legV: 0, target, last: { x: w.pos.x, z: w.pos.z }, yaw: w.yaw, pitch: w.pitch, offYaw: 0, offPitch: 0, lastYaw: w.yaw, lastPitch: w.pitch } );
 		this.pauseBtn.textContent = 'Pause';
 		this.tourBar.hidden = false;
 		document.body.classList.add( 'touring' );
@@ -1086,6 +1093,7 @@ export class Guide {
 		T.mode = 'walk';
 		T.s = this.stopAt[ T.target ];
 		T.v = 0;
+		T.legV = 0;
 		const p = this.along( this.path, T.s, T.h ), st = this.stopLook[ T.target ] || this.stops[ T.target ];
 		w.pos.x = p.x; w.pos.z = p.z;
 		w.vel.set( 0, 0 );
@@ -1102,8 +1110,18 @@ export class Guide {
 	drive( dt ) {
 
 		const T = this.tour, w = this.walker;
+		this.walkLineSync();
 		if ( ! T.on ) return;
-		dt = Math.min( dt, 0.05 );
+		// by time, not by frames: a slow phone walks as far each second as a fast one, in steps of at
+		// most 0.05 s, and a long stall (a hidden tab) moves half a second at most
+		dt = Math.min( dt, 0.5 );
+		if ( dt > 0.05 ) {
+
+			const n = Math.ceil( dt / 0.05 );
+			for ( let i = 0; i < n && T.on; i ++ ) this.drive( dt / n );
+			return;
+
+		}
 		const k = w.keys;
 		// walking by hand takes over at once; looking around does not
 		if ( w.move.id !== null || [ 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown' ].some( ( c ) => k.has( c ) ) ) {
@@ -1140,20 +1158,20 @@ export class Guide {
 				// the short walk back to the way
 				const end = T.conn.S[ T.conn.S.length - 1 ];
 				left = end - T.cs + this.stopAt[ T.target ] - T.s;
-				T.v += ( Math.min( PACE, 0.3 + left * 0.35 ) - T.v ) * ( 1 - Math.exp( - dt * 2 ) );
+				T.v = this.legPace( left, dt );
 				T.cs = Math.min( end, T.cs + T.v * dt );
 				p = this.along( T.conn, T.cs, T.ch );
-				look = this.along( T.conn, Math.min( end, T.cs + AHEAD ), {} );
+				look = this.along( T.conn, Math.min( end, T.cs + Math.max( AHEAD, T.v * 2 ) ), {} );
 				if ( T.cs >= end ) T.conn = null;
 
 			} else {
 
 				const end = this.stopAt[ T.target ];
 				left = end - T.s;
-				T.v += ( Math.min( PACE, 0.3 + left * 0.35 ) - T.v ) * ( 1 - Math.exp( - dt * 2 ) );
+				T.v = this.legPace( left, dt );
 				T.s = Math.min( end, T.s + T.v * dt );
 				p = this.along( this.path, T.s, T.h );
-				look = this.along( this.path, Math.min( end + 2, T.s + AHEAD ), T.ha );
+				look = this.along( this.path, Math.min( end + 2, T.s + Math.max( AHEAD, T.v * 2 ) ), T.ha );
 				arrived = T.s >= end - 0.02;
 
 			}
@@ -1171,8 +1189,10 @@ export class Guide {
 			dir = { x: p.x - T.last.x, z: p.z - T.last.z };
 			T.last = p;
 			w.pos.x = p.x; w.pos.z = p.z;
-			if ( Math.hypot( dir.x, dir.z ) > PACE * dt * 3 ) w.vel.set( 0, 0 );
-			else w.vel.set( dir.x / dt, dir.z / dt );
+			// the sway is a walker's at any speed: the step counted at most at the walking pace
+			const step = Math.hypot( dir.x, dir.z );
+			if ( step > Math.max( PACE, T.v ) * dt * 3 ) w.vel.set( 0, 0 );
+			else w.vel.set( dir.x / dt, dir.z / dt ).multiplyScalar( Math.min( 1, PACE * dt / ( step || 1 ) ) );
 			if ( arrived ) this.tourArrive();
 
 		} else if ( T.mode === 'read' ) {
@@ -1190,7 +1210,7 @@ export class Guide {
 		if ( look && Math.hypot( look.x - p.x, look.z - p.z ) > 0.5 ) {
 
 			const want = Math.atan2( - ( look.x - p.x ), - ( look.z - p.z ) ) + sway;
-			T.yaw += angle( want - T.yaw ) * ( 1 - Math.exp( - dt * 1.6 ) );
+			T.yaw += angle( want - T.yaw ) * ( 1 - Math.exp( - dt * 1.6 * Math.max( 1, Math.sqrt( T.v / PACE ) ) ) );
 
 		}
 
@@ -1201,12 +1221,38 @@ export class Guide {
 
 	}
 
+	// the speed after dt with this many meters left: a leg's top speed is set at its start from its
+	// length (the usual pace on a short one). It speeds up steadily, about two seconds to full speed
+	// on a long leg, and eases down over the last meters (about 20 m at full speed; the usual pace stops as before).
+	legPace( left, dt ) {
+
+		const T = this.tour;
+		if ( ! T.legV ) T.legV = THREE.MathUtils.clamp( left / LEG, PACE, LEG_MAX );
+		const want = Math.min( T.legV, 0.3 + left * ( T.legV > PACE ? Math.max( 0.8, T.legV / 20 ) : 0.35 ) );
+		if ( want > T.v ) return Math.min( want, T.v + Math.max( 1.5, T.legV / 2 ) * dt );
+		return T.v + ( want - T.v ) * ( 1 - Math.exp( - dt * 2 ) );
+
+	}
+
+	// the walking line: shown while the tour walks, not paused and with no card open
+	walkLineSync() {
+
+		const T = this.tour;
+		const want = T.on && ! T.paused && T.mode === 'walk' && this.here < 0 && T.target < this.stops.length ? T.target : - 1;
+		if ( want === this.walkFor ) return;
+		this.walkFor = want;
+		this.walkLine.hidden = want < 0;
+		if ( want >= 0 ) this.walkLine.textContent = 'Walking to ' + this.stops[ want ].name + ' \u00b7 Stop ' + ( want + 1 ) + ' of ' + this.stops.length;
+
+	}
+
 	// at a stop: face it and read its card, open in full, about a second for every three words
 	tourArrive() {
 
 		const T = this.tour, s = this.stops[ T.target ];
 		T.mode = 'read';
 		T.v = 0;
+		T.legV = 0;
 		if ( T.target >= this.next ) this.next = T.target + 1;
 		s.closed = false;
 		this.show( T.target );
